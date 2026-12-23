@@ -1,7 +1,7 @@
-# Daily Digest – AI News Summarizer (Groq Edition)
+# Daily Digest – AI News Summarizer (Vercel + Groq / Gemini Edition)
 
-Daily Digest is a lightweight, AI‑powered news dashboard that generates concise daily summaries using fast and free **Groq LLMs**.  
-It aggregates global news from **Google News** or selected **RSS sources** (BBC, CNN, NYT, Guardian, etc.) and produces bilingual summaries (English → Chinese optional).
+Daily Digest is a lightweight, AI‑powered news dashboard that generates concise daily summaries using **Groq** as the primary LLM with automatic failover to **Google Gemini API**.  
+It aggregates global news from **Google News** or selected **RSS sources** (BBC, CNN, NYT, Guardian, etc.) and produces bilingual summaries (English + Traditional Chinese).
 
 ---
 
@@ -12,14 +12,13 @@ It supports:
 
 - Google News (topic + region/city input)
 - RSS source selector  
-- AI summaries using Groq models
+- AI summaries using Groq with automatic Gemini API fallback
 - City‑level location detection  
 - Dark mode UI  
-- Email/password auth (SQLite)
+- Email/password auth (**Neon Postgres** on Vercel, **SQLite** locally)
 - Settings + saved preferences + notifications pages
-- Fast loading with skeleton screens  
-
-This version is optimized for **Groq** as a free and high‑performance AI backend.
+- Scheduled daily digest notifications via **Vercel Schedules**
+- Fast loading with Vercel CDN static assets and skeleton screens  
 
 ---
 
@@ -29,10 +28,10 @@ This version is optimized for **Groq** as a free and high‑performance AI backe
 - Default: Google News by topic + location  
 - Optional: Choose specific RSS feeds (BBC, CNN, NYT, Guardian, WSJ, etc.)
 
-### 🔹 AI‑Generated Summaries (via Groq)
+### 🔹 AI‑Generated Summaries (Groq + Gemini Fallback)
 - “Today’s Key Points”  
-- English summary + auto‑translated Chinese summary  
-- Powered by Groq’s open‑source LLMs (fast, free)
+- Parallel English + Traditional Chinese summaries  
+- Primary: Groq (`qwen/qwen3.8-27b`), automatic fallback to Gemini (`gemini-3.5-flash-lite`)
 
 ### 🔹 Modern UI
 - Clean responsive layout  
@@ -43,11 +42,11 @@ This version is optimized for **Groq** as a free and high‑performance AI backe
 - Saved preferences history (multi‑entry, deletable, with timestamps)
 - Notification settings for daily digest time
 - Preferences saved from Home appear in Saved Preferences history
-- Backend scheduler generates in‑app notifications on schedule
+- Scheduled in‑app daily digest notifications via Vercel Schedules (`POST /api/cron/daily-digest`)
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Quick Start (Local Development)
 
 ### 1. Install dependencies
 ```bash
@@ -69,40 +68,65 @@ If port 5000 is in use, run:
 PORT=5001 python backend/app.py
 ```
 
+When `DATABASE_URL` is unset locally, the app automatically uses local SQLite (`backend/app.db`).
+
 ---
 
-## ⚙️ Environment Variables (recommended Groq setup)
+## ☁️ Deploying to Vercel
 
-This project supports **Groq / OpenAI / Ollama**, but Groq is recommended for free usage.
+1. Import this repository in [Vercel](https://vercel.com/dashboard).
+   - Static files in `public/` are served directly from Vercel's CDN (zero cold start).
+   - Root `app.py` exports the Flask app for Vercel Python Functions (Fluid Compute).
+   - `vercel.json` configures `maxDuration` and the `daily-digest` Vercel Schedule (runs every 15 minutes in `Asia/Taipei`).
+2. Add **Neon Postgres** from the Vercel Storage Marketplace and connect it to the project (auto-injects `DATABASE_URL`).
+3. Configure the environment variables below in **Project Settings → Environment Variables**, then redeploy.
 
-### ▶ Use Groq (recommended & free)
-Add to `.env` or Railway / Render environment variables:
+---
 
-```
+## ⚙️ Environment Variables
+
+This project supports **Groq / Gemini / OpenAI / Ollama**. On Vercel, set `AI_PROVIDER=groq` and provide `GEMINI_API_KEY` for automatic cloud fallback.
+
+### ▶ Groq (primary) + Gemini (fallback)
+```env
 AI_PROVIDER=groq
 GROQ_API_KEY=your_groq_key
-GROQ_MODEL=llama-3.1-8b-instant
+GROQ_MODEL=qwen/qwen3.8-27b
 GROQ_BASE_URL=https://api.groq.com/openai/v1
+
+GEMINI_API_KEY=your_gemini_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+```
+
+### ▶ Use Gemini as primary (optional)
+```env
+AI_PROVIDER=gemini
+GEMINI_API_KEY=your_gemini_key
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 ### ▶ Switch to OpenAI (optional)
-```
+```env
 AI_PROVIDER=openai
 OPENAI_API_KEY=your_openai_key
 OPENAI_MODEL=gpt-4o-mini
 ```
 
-### ▶ Use local Ollama (optional)
-```
+### ▶ Use local Ollama (local development only)
+```env
 AI_PROVIDER=ollama
 OLLAMA_URL=http://localhost:11434/v1
 OLLAMA_MODEL=llama3.2:3b
 ```
 
-### ▶ App settings (optional)
-```
-SECRET_KEY=your_secret_key
-DB_PATH=backend/app.db
+### ▶ App, Database & Schedule settings
+```env
+SECRET_KEY=your_fixed_random_secret_key
+DATABASE_URL=postgresql://...   # Auto-injected by Neon Postgres on Vercel; omit locally to use SQLite
+DB_PATH=backend/app.db          # Local SQLite path when DATABASE_URL is unset
+CRON_SECRET=your_cron_secret    # Required by POST /api/cron/daily-digest (Vercel Schedules)
+DIGEST_TIMEZONE=Asia/Taipei     # Timezone for matching user digest_time (default: Asia/Taipei)
 ```
 
 ---
@@ -110,20 +134,25 @@ DB_PATH=backend/app.db
 ## 📁 Project Structure
 
 ```
-backend/app.py        # Groq / OpenAI / Ollama automatic provider
-backend/app.db        # SQLite user data (auto-created)
-public/index.html     # Main UI + auth entry
-public/account.html   # Settings (account + notification settings)
-public/preferences.html # Saved preferences history
+app.py                    # Vercel Flask entrypoint (re-exports backend.app:app)
+vercel.json               # Vercel Functions & Schedules (daily-digest) config
+backend/app.py            # Flask API, Neon Postgres / SQLite DB layer, Groq/Gemini LLM router
+public/index.html         # Main UI + auth entry (served via Vercel CDN)
+public/account.html       # Settings (account + notification settings)
+public/preferences.html   # Saved preferences history
 public/notifications.html # Notifications feed
+public/digest.css         # Shared stylesheet
 requirements.txt
-Dockerfile
 ```
 
 ---
 
-## 🔐 Auth & Preferences API
+## 🔐 API Endpoints
 
+- `GET /api/health`
+- `GET /api/test-llm`
+- `GET /api/news`
+- `GET /api/regions`
 - `POST /api/auth/signup` (email + password)
 - `POST /api/auth/login`
 - `GET /api/me`
@@ -139,6 +168,7 @@ Dockerfile
 - `DELETE /api/notifications/:id`
 - `GET /api/notification-settings`
 - `PUT /api/notification-settings`
+- `POST /api/cron/daily-digest` (`Authorization: Bearer <CRON_SECRET>`)
 
 ---
 

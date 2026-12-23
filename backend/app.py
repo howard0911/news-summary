@@ -10,8 +10,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from functools import lru_cache
-from typing import Dict, List, NamedTuple, Optional
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import quote_plus
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import feedparser
 from bs4 import BeautifulSoup
@@ -20,20 +21,83 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.security import check_password_hash, generate_password_hash
 from openai import OpenAI
 
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+except ImportError:
+    psycopg = None
+    dict_row = None
+
+# ------------------------------
+# Load environment variables (before reading config/DB env vars)
+# ------------------------------
+try:
+    from dotenv import load_dotenv
+    env_path = Path(__file__).parent.parent / ".env"
+    if env_path.exists():
+        load_dotenv(env_path)
+    else:
+        config_example = Path(__file__).parent.parent / "config.env.example"
+        if config_example.exists():
+            load_dotenv(config_example)
+except ImportError:
+    pass
+
 app = Flask(__name__, static_folder="../public", static_url_path="")
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", secrets.token_hex(32))
 
 # ------------------------------
-# Database (SQLite)
+# Database (Neon Postgres via DATABASE_URL, or SQLite for local dev)
 # ------------------------------
+DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL")
 DB_PATH = os.getenv("DB_PATH", str(Path(__file__).parent / "app.db"))
 
+DB_INTEGRITY_ERRORS: Tuple[type, ...] = (
+    (sqlite3.IntegrityError, psycopg.IntegrityError)
+    if psycopg is not None
+    else (sqlite3.IntegrityError,)
+)
 
-def get_db() -> sqlite3.Connection:
+_db_init_lock = threading.Lock()
+_db_initialized = False
+
+
+class _PostgresConnection:
+    """Thin adapter around a psycopg connection matching sqlite3's ? placeholder API."""
+
+    def __init__(self, conn: Any) -> None:
+        self._conn = conn
+
+    def execute(self, sql: str, params: Tuple[Any, ...] = ()) -> Any:
+        pg_sql = sql.replace("?", "%s")
+        return self._conn.execute(pg_sql, params)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+def _use_postgres() -> bool:
+    return bool(DATABASE_URL)
+
+
+def _open_raw_db() -> Any:
+    if _use_postgres():
+        if psycopg is None:
+            raise RuntimeError("DATABASE_URL is set but psycopg is not installed. Run: pip install 'psycopg[binary]'")
+        conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+        return _PostgresConnection(conn)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+def get_db() -> Any:
+    ensure_db_initialized()
+    return _open_raw_db()
 
 
 def now_iso() -> str:
@@ -103,52 +167,121 @@ def ensure_preferences_table(conn: sqlite3.Connection) -> None:
         conn.execute("DROP TABLE saved_preferences_legacy")
 
 
+def _init_postgres_db(conn: _PostgresConnection) -> None:
+    statements = [
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id BIGSERIAL PRIMARY KEY,
+            email TEXT NOT NULL UNIQUE,
+            username TEXT,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS preferences (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            topic TEXT,
+            region TEXT,
+            lang TEXT,
+            sources TEXT,
+            created_at TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS notification_settings (
+            user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            digest_time TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 0,
+            last_sent_date TEXT,
+            updated_at TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS notifications (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            read_at TEXT
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS password_resets (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            token TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS digests (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            digest_date TEXT NOT NULL,
+            summary_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """,
+    ]
+    for stmt in statements:
+        conn.execute(stmt)
+    conn.commit()
+
+
 def init_db() -> None:
-    schema = """
-    CREATE TABLE IF NOT EXISTS users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        email TEXT NOT NULL UNIQUE,
-        username TEXT,
-        password_hash TEXT NOT NULL,
-        created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS notification_settings (
-        user_id INTEGER PRIMARY KEY,
-        digest_time TEXT NOT NULL,
-        enabled INTEGER NOT NULL DEFAULT 0,
-        last_sent_date TEXT,
-        updated_at TEXT NOT NULL,
-        FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
-    );
-    CREATE TABLE IF NOT EXISTS notifications (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER NOT NULL,
-        title TEXT NOT NULL,
-        body TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        read_at TEXT,
-        FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
-    );
-    CREATE TABLE IF NOT EXISTS password_resets (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER NOT NULL,
-        token TEXT NOT NULL UNIQUE,
-        created_at TEXT NOT NULL,
-        expires_at TEXT NOT NULL,
-        used_at TEXT,
-        FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
-    );
-    CREATE TABLE IF NOT EXISTS digests (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER NOT NULL,
-        digest_date TEXT NOT NULL,
-        summary_json TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
-    );
-    """
-    conn = get_db()
+    conn = _open_raw_db()
     try:
+        if _use_postgres():
+            _init_postgres_db(conn)
+            return
+        schema = """
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL UNIQUE,
+            username TEXT,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS notification_settings (
+            user_id INTEGER PRIMARY KEY,
+            digest_time TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 0,
+            last_sent_date TEXT,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS notifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            read_at TEXT,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS password_resets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            token TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS digests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            digest_date TEXT NOT NULL,
+            summary_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        """
         conn.executescript(schema)
         # Best-effort migration for older databases.
         try:
@@ -161,9 +294,18 @@ def init_db() -> None:
         conn.close()
 
 
-serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"])
+def ensure_db_initialized() -> None:
+    global _db_initialized
+    if _db_initialized:
+        return
+    with _db_init_lock:
+        if _db_initialized:
+            return
+        init_db()
+        _db_initialized = True
 
-init_db()
+
+serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"])
 
 
 def generate_token(user_id: int) -> str:
@@ -186,52 +328,41 @@ def require_auth() -> Optional[int]:
     return None
 
 # ------------------------------
-# Load environment variables
+# Config: Ollama, Groq, Gemini, and OpenAI
 # ------------------------------
-try:
-    from dotenv import load_dotenv
-    env_path = Path(__file__).parent.parent / ".env"
-    if env_path.exists():
-        load_dotenv(env_path)
-        print("✅ Loaded environment variables from .env file")
-    else:
-        config_example = Path(__file__).parent.parent / "config.env.example"
-        if config_example.exists():
-            load_dotenv(config_example)
-            print("⚠️ Using config.env.example (please create .env file)")
-except ImportError:
-    print("⚠️ python-dotenv not installed, using system environment only")
+IS_VERCEL = bool(os.getenv("VERCEL"))
 
-# ------------------------------
-# Config: Ollama and OpenAI
-# ------------------------------
-# Ollama local URL and default model (you confirmed these)
+# Ollama local URL and default model (local development only)
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/v1")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
 # Longer timeout when Ollama is the fallback: the model may need a cold load into VRAM first
 OLLAMA_FALLBACK_TIMEOUT = 90.0
 
-# OpenAI config (optional, used if Ollama not available)
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
-OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL")  # optional (e.g., proxy)
-
-# Groq config (OpenAI-compatible API, recommended free tier)
+# Groq config (OpenAI-compatible API, recommended primary)
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
 
-# Native OpenAI model name (if you decide to use real OpenAI)
+# Gemini config (OpenAI-compatible API, recommended cloud fallback)
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_BASE_URL = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+# OpenAI config (optional)
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL")  # optional (e.g., proxy)
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 
 # Behavior:
-# - If local Ollama responds, use it.
-# - Otherwise fall back to OpenAI (if OPENAI_API_KEY available).
-# - You may force provider via ENV: AI_PROVIDER=ollama|openai|auto
+# - You may force primary provider via ENV: AI_PROVIDER=ollama|groq|gemini|openai|auto
+# - In auto mode: local Ollama (when not on Vercel) -> Groq -> Gemini -> OpenAI
 AI_PROVIDER = os.getenv("AI_PROVIDER", "auto").lower()
 
 
 def is_ollama_available(timeout: float = 1.0) -> bool:
     """Check whether Ollama local server appears to be running."""
+    if IS_VERCEL:
+        return False
     try:
         resp = requests.get(f"{OLLAMA_URL}/models", timeout=timeout)
         if resp.status_code == 200:
@@ -242,7 +373,7 @@ def is_ollama_available(timeout: float = 1.0) -> bool:
         return False
 
 
-def get_openai_client():
+def get_openai_client() -> Optional[OpenAI]:
     """Create a native OpenAI client if OPENAI_API_KEY is set."""
     if not OPENAI_API_KEY:
         return None
@@ -255,7 +386,7 @@ def get_openai_client():
         return None
 
 
-def get_groq_client():
+def get_groq_client() -> Optional[OpenAI]:
     """Create a Groq client using OpenAI-compatible API."""
     if not GROQ_API_KEY:
         return None
@@ -266,11 +397,22 @@ def get_groq_client():
         return None
 
 
-def get_llm_provider() -> Dict:
+def get_gemini_client() -> Optional[OpenAI]:
+    """Create a Gemini client using Google's OpenAI-compatible API."""
+    if not GEMINI_API_KEY:
+        return None
+    try:
+        return OpenAI(api_key=GEMINI_API_KEY, base_url=GEMINI_BASE_URL)
+    except Exception as e:
+        print("Error initializing Gemini client:", e)
+        return None
+
+
+def get_llm_provider() -> Dict[str, Any]:
     """
-    Decide which provider to use and return a descriptor dict:
+    Decide which provider to use first and return a descriptor dict:
     {
-        "provider": "ollama" | "groq" | "openai" | "none",
+        "provider": "ollama" | "groq" | "gemini" | "openai" | "none",
         ...
     }
     """
@@ -284,7 +426,17 @@ def get_llm_provider() -> Dict:
         client = get_groq_client()
         if client:
             return {"provider": "groq", "client": client, "model": GROQ_MODEL}
+        # Allow fallback to Gemini if Groq key is missing
+        gemini_client = get_gemini_client()
+        if gemini_client:
+            return {"provider": "gemini", "client": gemini_client, "model": GEMINI_MODEL}
         return {"provider": "none", "reason": "GROQ_FORCED_but_no_api_key"}
+
+    if AI_PROVIDER == "gemini":
+        client = get_gemini_client()
+        if client:
+            return {"provider": "gemini", "client": client, "model": GEMINI_MODEL}
+        return {"provider": "none", "reason": "GEMINI_FORCED_but_no_api_key"}
 
     if AI_PROVIDER == "openai":
         client = get_openai_client()
@@ -292,13 +444,17 @@ def get_llm_provider() -> Dict:
             return {"provider": "openai", "client": client, "model": OPENAI_MODEL}
         return {"provider": "none", "reason": "OPENAI_FORCED_but_no_api_key"}
 
-    # 2) Auto mode: prefer Ollama (local) → Groq (free cloud) → OpenAI (paid)
+    # 2) Auto mode: prefer Ollama (local) -> Groq -> Gemini -> OpenAI
     if is_ollama_available():
         return {"provider": "ollama", "model": OLLAMA_MODEL}
 
     groq_client = get_groq_client()
     if groq_client:
         return {"provider": "groq", "client": groq_client, "model": GROQ_MODEL}
+
+    gemini_client = get_gemini_client()
+    if gemini_client:
+        return {"provider": "gemini", "client": gemini_client, "model": GEMINI_MODEL}
 
     openai_client = get_openai_client()
     if openai_client:
@@ -354,77 +510,96 @@ def ask_ollama(model: str, messages: List[Dict], max_tokens: int, temperature: f
     return _parse_ollama_response(r.json())
 
 
+def _call_openai_compat(
+    client: OpenAI,
+    model: str,
+    messages: List[Dict],
+    max_tokens: int,
+    temperature: float,
+    timeout: float,
+) -> str:
+    """Call an OpenAI-compatible chat completions endpoint and reject empty completions."""
+    resp = client.chat.completions.create(
+        model=model,
+        messages=messages,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        timeout=timeout,
+    )
+    content = resp.choices[0].message.content
+    if not content:
+        # Reasoning models can spend the whole token budget thinking and return no answer
+        raise ValueError(
+            f"empty completion (finish_reason={resp.choices[0].finish_reason}, max_tokens={max_tokens})"
+        )
+    return content
+
+
+def _build_fallback_chain(primary: str) -> List[str]:
+    """Return ordered fallback provider names after the primary provider."""
+    order = ["groq", "gemini", "openai", "ollama"]
+    return [name for name in order if name != primary]
+
+
+def _is_llm_error(text: Optional[str]) -> bool:
+    if not text:
+        return True
+    return bool(re.match(r"^\[[^\]]*Error\]", text))
+
+
 def ask_llm(messages: List[Dict], max_tokens: int = 500, temperature: float = 0.7, timeout: float = 30.0) -> str:
     """
     messages: list of {"role":"system|user|assistant", "content": "..."}
-    Returns: generated text (or error string starting with [Error])
+    Returns: generated text (or error string starting with [<Provider> Error])
     """
     provider = get_llm_provider()
 
     if provider["provider"] == "none":
         return "[Error] No LLM provider available: " + provider.get("reason", "")
 
-    # ---------- Ollama ----------
-    if provider["provider"] == "ollama":
-        try:
-            return ask_ollama(provider["model"], messages, max_tokens, temperature, timeout)
-        except Exception as e:
-            # If Ollama fails, try Groq first, then OpenAI
-            print("Ollama request failed:", e)
-            groq_client = get_groq_client()
-            if groq_client:
-                try:
-                    resp = groq_client.chat.completions.create(
-                        model=GROQ_MODEL,
-                        messages=messages,
-                        max_tokens=max_tokens,
-                        temperature=temperature,
-                    )
-                    return resp.choices[0].message.content
-                except Exception as ge:
-                    return f"[Groq Fallback Error] {e} | {ge}"
-            openai_client = get_openai_client()
-            if openai_client:
-                try:
-                    resp = openai_client.chat.completions.create(
-                        model=OPENAI_MODEL,
-                        messages=messages,
-                        max_tokens=max_tokens,
-                        temperature=temperature,
-                    )
-                    return resp.choices[0].message.content
-                except Exception as oe:
-                    return f"[OpenAI Fallback Error] {e} | {oe}"
-            return f"[Error] Ollama failed and no Groq/OpenAI fallback available: {e}"
+    primary_name = provider["provider"]
+    errors: List[str] = []
 
-    # ---------- Groq / OpenAI (OpenAI-compatible clients) ----------
-    if provider["provider"] in ("groq", "openai"):
-        client = provider["client"]
-        model = provider["model"]
-        try:
-            resp = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
-            )
-            content = resp.choices[0].message.content
-            if not content:
-                # Reasoning models can spend the whole token budget thinking and return no answer
-                raise ValueError(f"empty completion (finish_reason={resp.choices[0].finish_reason}, max_tokens={max_tokens})")
-            return content
-        except Exception as e:
-            prefix = "[Groq Error]" if provider["provider"] == "groq" else "[OpenAI Error]"
-            # Fall back to local Ollama when the cloud provider fails
-            print("Cloud LLM request failed, falling back to Ollama:", {"provider": provider["provider"], "model": model, "error": str(e), "ollama_model": OLLAMA_MODEL})
+    def try_provider(name: str, is_fallback: bool) -> Optional[str]:
+        if name == "ollama":
             if not is_ollama_available():
-                return f"{prefix} {e} | [Ollama Fallback Error] Ollama is not running at {OLLAMA_URL}"
+                return None
             try:
-                return ask_ollama(OLLAMA_MODEL, messages, max_tokens, temperature, OLLAMA_FALLBACK_TIMEOUT)
-            except Exception as oe:
-                return f"{prefix} {e} | [Ollama Fallback Error] {oe}"
+                req_timeout = OLLAMA_FALLBACK_TIMEOUT if is_fallback else timeout
+                return ask_ollama(OLLAMA_MODEL, messages, max_tokens, temperature, req_timeout)
+            except Exception as e:
+                label = "[Ollama Fallback Error]" if is_fallback else "[Ollama Error]"
+                print("LLM provider failed:", {"provider": name, "model": OLLAMA_MODEL, "error": str(e)})
+                errors.append(f"{label} {e}")
+                return None
 
-    return "[Error] Unknown provider flow"
+        client_map = {
+            "groq": (get_groq_client, GROQ_MODEL, "Groq"),
+            "gemini": (get_gemini_client, GEMINI_MODEL, "Gemini"),
+            "openai": (get_openai_client, OPENAI_MODEL, "OpenAI"),
+        }
+        factory, model, title = client_map[name]
+        client = provider.get("client") if not is_fallback else factory()
+        if not client:
+            return None
+        try:
+            return _call_openai_compat(client, model, messages, max_tokens, temperature, timeout)
+        except Exception as e:
+            label = f"[{title} Fallback Error]" if is_fallback else f"[{title} Error]"
+            print("LLM provider failed:", {"provider": name, "model": model, "error": str(e)})
+            errors.append(f"{label} {e}")
+            return None
+
+    result = try_provider(primary_name, is_fallback=False)
+    if result is not None:
+        return result
+
+    for fallback_name in _build_fallback_chain(primary_name):
+        result = try_provider(fallback_name, is_fallback=True)
+        if result is not None:
+            return result
+
+    return " | ".join(errors) if errors else "[Error] All LLM providers failed"
 
 
 
@@ -597,7 +772,7 @@ def signup():
         conn.commit()
         user_row = conn.execute("SELECT id, email, username FROM users WHERE email = ?", (email,)).fetchone()
         user_id = user_row["id"]
-    except sqlite3.IntegrityError:
+    except DB_INTEGRITY_ERRORS:
         return jsonify({"error": "email_already_exists"}), 409
     finally:
         conn.close()
@@ -1108,7 +1283,7 @@ def test_llm():
     provider = get_llm_provider()
     test_prompt = [{"role": "user", "content": "Say: test"}]
     reply = ask_llm(test_prompt, max_tokens=10)
-    return jsonify({"provider": provider.get("provider"), "reply": reply})
+    return jsonify({"provider": provider.get("provider"), "model": provider.get("model"), "reply": reply})
 
 
 @app.get("/api/regions")
@@ -1248,7 +1423,7 @@ Please respond in English in the following format:
 
     # Budget covers the reasoning tokens of models like gpt-oss on top of the ~300-token answer
     out = ask_llm(messages, max_tokens=2000, temperature=0.7)
-    if out and not out.startswith("[Error]") and not out.startswith("[Ollama Error]") and not out.startswith("[OpenAI Error]") and not out.startswith("[Groq Error]") and not out.startswith("[Groq Fallback Error]"):
+    if not _is_llm_error(out):
         # The UI renders plain text, so drop Markdown bold markers the model sometimes adds
         out = out.replace("**", "")
         # Try to parse sections
@@ -1305,7 +1480,7 @@ def create_digest_and_notification(user_id: int) -> bool:
     if not payload:
         return False
 
-    digest_date = datetime.utcnow().strftime("%Y-%m-%d")
+    digest_date = _now_in_digest_timezone().strftime("%Y-%m-%d")
     summary_json = json.dumps(payload)
     created_at = now_iso()
     title = "Daily Digest"
@@ -1338,32 +1513,74 @@ def create_digest_and_notification(user_id: int) -> bool:
     return True
 
 
+def _now_in_digest_timezone() -> datetime:
+    tz_name = os.getenv("DIGEST_TIMEZONE", "Asia/Taipei")
+    try:
+        return datetime.now(ZoneInfo(tz_name))
+    except ZoneInfoNotFoundError:
+        return datetime.utcnow()
+
+
+def run_due_notifications() -> Dict[str, int]:
+    """Generate daily digests and notifications for all enabled users whose digest_time has arrived today."""
+    now_local = _now_in_digest_timezone()
+    current_time = now_local.strftime("%H:%M")
+    today = now_local.strftime("%Y-%m-%d")
+
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            """
+            SELECT user_id, digest_time, enabled, last_sent_date
+            FROM notification_settings
+            WHERE enabled = 1
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+
+    sent = 0
+    skipped = 0
+    errors = 0
+    for row in rows:
+        if row["last_sent_date"] == today:
+            skipped += 1
+            continue
+        if current_time < row["digest_time"]:
+            skipped += 1
+            continue
+        try:
+            if create_digest_and_notification(row["user_id"]):
+                sent += 1
+            else:
+                skipped += 1
+        except (UnknownRegionError, UnknownSourceError) as e:
+            skipped += 1
+            print("run_due_notifications skipped user:", {"user_id": row["user_id"], "error": str(e)})
+        except Exception as e:
+            errors += 1
+            print("run_due_notifications error:", {"user_id": row["user_id"], "error": str(e)})
+
+    return {"sent": sent, "skipped": skipped, "errors": errors}
+
+
+@app.post("/api/cron/daily-digest")
+def cron_daily_digest():
+    """Endpoint invoked by Vercel Schedules to dispatch due daily digests."""
+    cron_secret = os.getenv("CRON_SECRET", "")
+    auth_header = request.headers.get("Authorization", "")
+    expected = f"Bearer {cron_secret}"
+    if not cron_secret or not secrets.compare_digest(auth_header, expected):
+        return jsonify({"error": "unauthorized"}), 401
+
+    stats = run_due_notifications()
+    return jsonify({"status": "ok", **stats})
+
+
 def notification_loop():
     while True:
         try:
-            now_local = datetime.now()
-            current_time = now_local.strftime("%H:%M")
-            today = now_local.strftime("%Y-%m-%d")
-            conn = get_db()
-            try:
-                rows = conn.execute(
-                    """
-                    SELECT user_id, digest_time, enabled, last_sent_date
-                    FROM notification_settings
-                    WHERE enabled = 1
-                    """
-                ).fetchall()
-            finally:
-                conn.close()
-            for row in rows:
-                if row["digest_time"] != current_time:
-                    continue
-                if row["last_sent_date"] == today:
-                    continue
-                try:
-                    create_digest_and_notification(row["user_id"])
-                except (UnknownRegionError, UnknownSourceError) as e:
-                    print("notification_loop skipped user:", {"user_id": row["user_id"], "error": str(e)})
+            run_due_notifications()
         except Exception as e:
             print("notification_loop error:", e)
         time.sleep(60)

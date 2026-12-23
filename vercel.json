@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app.py": {
+      "maxDuration": 60
+    }
+  },
+  "schedules": {
+    "daily-digest": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Taipei",
+      "path": "/api/cron/daily-digest",
+      "requestMethod": "POST"
+    }
+  }
+}
