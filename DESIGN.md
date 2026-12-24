@@ -249,3 +249,4 @@ Flat. No shadows. Separation comes from 1px rules (`rule` between rows, `rule-st
 | 2026-11-12 | Nameplate reduced to 40–64px; uppercase mono limited to machine data | Simplification pass; the form now fits in the first screen |
 | 2026-11-12 | Geist kept as display face despite being common | User chose to adjust, not restyle; tradeoff noted |
 | 2026-11-12 | DESIGN.md converted to the spec format with front-matter tokens | Lets /design-review and QA check tokens mechanically |
+| 2026-12-24 | Home hero redesigned with live canvas dot-matrix hands, Inter display, monochrome pill CTA with rainbow underglow, single-language English-first digest (language toggle moved into Settings), and simultaneous hand-open / digest slide-up choreography | User requested a more alive, editorial hero inspired by Kindred dot-matrix hands while keeping results hidden until generated |

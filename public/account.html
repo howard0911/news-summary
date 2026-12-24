@@ -140,10 +140,6 @@
             <button class="account-menu-item" id="menuSavedPreferences" type="button" data-i18n="menu-saved-preferences">Saved Preferences</button>
             <button class="account-menu-item" id="menuAccountSettings" type="button" data-i18n="menu-settings">Settings</button>
             <div class="account-menu-controls">
-              <div class="lang-toggle">
-                <button class="lang-btn active" data-lang="en" data-i18n="lang-english">English</button>
-                <button class="lang-btn" data-lang="zh" data-i18n="lang-chinese">中文</button>
-              </div>
               <button class="theme-btn" id="themeToggle" aria-label="Toggle dark mode">Night</button>
             </div>
           </div>
@@ -223,6 +219,19 @@
                   </div>
                 </div>
               </div>
+              <div class="account-accordion-item" data-acc="language">
+                <button type="button" class="account-accordion-btn">
+                  <strong data-i18n="language-settings-title">Language</strong>
+                  <span>+</span>
+                </button>
+                <div class="account-accordion-content">
+                  <div class="lang-toggle" style="margin-bottom: 12px;">
+                    <button class="lang-btn active" type="button" data-lang="en" data-i18n="lang-english">English</button>
+                    <button class="lang-btn" type="button" data-lang="zh" data-i18n="lang-chinese">中文</button>
+                  </div>
+                  <div class="account-status" data-i18n="language-settings-status">Choose the display and summary language across Daily Digest.</div>
+                </div>
+              </div>
               <div class="account-accordion-item" data-acc="notifications">
                 <button type="button" class="account-accordion-btn">
                   <strong data-i18n="notification-settings-title">Notification Settings</strong>
@@ -281,6 +290,8 @@
           "accounting-update-password": "Update password",
           "accounting-password-status": "Update your password anytime.",
           "notification-settings-title": "Notification Settings",
+          "language-settings-title": "Language",
+          "language-settings-status": "Choose the display and summary language across Daily Digest.",
           "notification-digest-time": "Daily digest time",
           "notification-timezone-note": "Timezone: America/Chicago (Chicago time, checked every 15 min)",
           "notification-enable": "Enable daily digest",
@@ -327,6 +338,8 @@
           "accounting-update-password": "更新密碼",
           "accounting-password-status": "你可以隨時更新密碼。",
           "notification-settings-title": "通知設定",
+          "language-settings-title": "顯示語言",
+          "language-settings-status": "選擇 Daily Digest 全站與新聞摘要的顯示語言。",
           "notification-digest-time": "每日摘要時間",
           "notification-timezone-note": "時區：America/Chicago（芝加哥時間，每 15 分鐘自動檢查）",
           "notification-enable": "啟用每日摘要",
