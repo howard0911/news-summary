@@ -147,6 +147,35 @@ main { padding-bottom: 96px; }
   margin-bottom: 48px;
 }
 
+/* ---------- Brand mark & top bar ---------- */
+
+.brand-top {
+  position: absolute;
+  top: 22px;
+  left: var(--gutter);
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  font-family: var(--f-sans);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  transition: opacity 120ms ease;
+}
+
+.brand-top:hover { opacity: 0.78; }
+
+.brand-mark {
+  display: block;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
 /* ---------- Top actions / account menu ---------- */
 
 .top-actions {

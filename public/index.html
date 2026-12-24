@@ -4,7 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DAILY DIGEST</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%226%22 fill=%22%23C2361C%22/></svg>" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:title" content="Daily Digest — 每日摘要" />
+    <meta property="og:description" content="AI-powered bilingual (EN/ZH) daily news summary in seconds." />
+    <meta property="og:image" content="https://daily-digest.shenghaupeng.com/apple-touch-icon.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:image" content="https://daily-digest.shenghaupeng.com/apple-touch-icon.png" />
     <link rel="stylesheet" href="digest.css" />
     <script>
       (function () {
@@ -32,12 +38,41 @@
         font-size: 14px;
       }
 
+      .masthead-brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-top: 28px;
+      }
+
+      .masthead-logo {
+        display: block;
+        width: clamp(48px, 6vw, 68px);
+        height: clamp(48px, 6vw, 68px);
+        object-fit: contain;
+        flex-shrink: 0;
+      }
+
       .nameplate {
-        margin-top: 32px;
+        margin-top: 0;
         font-size: clamp(40px, 6vw, 64px);
         line-height: 0.95;
         font-weight: 650;
         letter-spacing: -0.04em;
+      }
+
+      .auth-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .auth-logo {
+        display: block;
+        width: 36px;
+        height: 36px;
+        object-fit: contain;
+        flex-shrink: 0;
       }
 
       .nameplate-zh {
@@ -352,7 +387,7 @@
 
       @media (max-width: 719px) {
         .topline { padding-right: 0; padding-top: 52px; }
-        .nameplate { margin-top: 24px; }
+        .masthead-brand { margin-top: 20px; gap: 12px; }
         .fields { grid-template-columns: 1fr; }
       }
     </style>
@@ -397,9 +432,12 @@
       <section class="auth-page" id="authPage" style="display: none;">
         <div class="auth-page-card">
           <div class="auth-page-header">
-            <div>
-              <h2 data-i18n="auth-title">Account</h2>
-              <p data-i18n="auth-subtitle">Sign in to save preferences and history.</p>
+            <div class="auth-brand">
+              <img src="/logo.png" alt="" class="auth-logo" width="36" height="36" />
+              <div>
+                <h2 data-i18n="auth-title">Account</h2>
+                <p data-i18n="auth-subtitle">Sign in to save preferences and history.</p>
+              </div>
             </div>
           </div>
           <div class="auth-status" id="authStatus" data-i18n="auth-status-signed-out">Not signed in.</div>
@@ -448,7 +486,10 @@
         <div class="topline">
           <span id="dateline"></span>
         </div>
-        <h1 class="nameplate"><span>Daily Digest</span><span class="nameplate-zh" lang="zh-Hant">每日摘要</span></h1>
+        <div class="masthead-brand">
+          <img src="/logo.png" alt="Daily Digest logo" class="masthead-logo" width="68" height="68" />
+          <h1 class="nameplate"><span>Daily Digest</span><span class="nameplate-zh" lang="zh-Hant">每日摘要</span></h1>
+        </div>
         <p class="deck" data-i18n="subtitle">Get your daily news summary in seconds</p>
       </header>
 

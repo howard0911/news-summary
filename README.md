@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="public/logo.png" alt="Daily Digest Logo" width="72" />
+</p>
+
 # Daily Digest – AI News Summarizer
 
 **Live Demo:** https://daily-digest.shenghaupeng.com
