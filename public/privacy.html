@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — Daily Digest</title>
+    <meta name="description" content="Privacy Policy for Daily Digest explaining account data, preferences, location lookup, and third-party AI and news services." />
+    <link rel="canonical" href="https://daily-digest.shenghaupeng.com/privacy.html" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="digest.css" />
+    <script>
+      (function () {
+        try {
+          if (window.localStorage.getItem('dailyDigestLang') === 'zh') {
+            document.documentElement.classList.add('i18n-loading');
+            document.documentElement.lang = 'zh-Hant';
+          }
+          if (window.localStorage.getItem('dailyDigestTheme') === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      .legal-doc { max-width: 740px; }
+      .legal-meta {
+        margin-top: 10px;
+        color: var(--ink-3);
+      }
+      .legal-section {
+        padding: 24px 0;
+        border-bottom: 1px solid var(--rule);
+      }
+      .legal-section:last-of-type { border-bottom: 0; }
+      .legal-section h2 {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin-bottom: 10px;
+      }
+      .legal-section p {
+        color: var(--ink-2);
+        margin-bottom: 10px;
+      }
+      .legal-section p:last-child { margin-bottom: 0; }
+      .legal-section ul {
+        margin: 8px 0 10px 20px;
+        color: var(--ink-2);
+      }
+      .legal-section li { margin-bottom: 6px; }
+      .legal-section a {
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .top-links {
+        position: absolute;
+        top: 24px;
+        right: var(--gutter);
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 14px;
+      }
+      .top-links a {
+        color: var(--ink-2);
+        text-decoration: none;
+      }
+      .top-links a:hover { color: var(--ink); }
+    </style>
+  </head>
+  <body>
+    <a class="brand-top" href="/">
+      <img src="/logo.png" alt="" class="brand-mark" width="28" height="28" />
+      <span>Daily Digest</span>
+    </a>
+    <div class="top-links">
+      <a href="/" data-i18n="nav-home">Home</a>
+      <a href="/terms.html" data-i18n="nav-terms">Terms of Service</a>
+    </div>
+
+    <header>
+      <h1 data-i18n="title">Privacy Policy</h1>
+      <p class="legal-meta mono" data-i18n="updated">LAST UPDATED: DECEMBER 24, 2026</p>
+    </header>
+
+    <main>
+      <article class="card legal-doc" id="legalContent"></article>
+      <footer class="site-footer">
+        <a href="/" data-i18n="nav-home">Home</a>
+        <span aria-hidden="true">·</span>
+        <a href="/privacy.html" data-i18n="footer-privacy">Privacy Policy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/terms.html" data-i18n="footer-terms">Terms of Service</a>
+      </footer>
+    </main>
+
+    <script>
+      const LANG_KEY = 'dailyDigestLang';
+      const THEME_KEY = 'dailyDigestTheme';
+      const REPO_ISSUES = 'https://github.com/howard0911/news-summary/issues';
+
+      const COPY = {
+        en: {
+          pageTitle: 'Privacy Policy — Daily Digest',
+          'nav-home': 'Home',
+          'nav-terms': 'Terms of Service',
+          'footer-privacy': 'Privacy Policy',
+          'footer-terms': 'Terms of Service',
+          title: 'Privacy Policy',
+          updated: 'LAST UPDATED: DECEMBER 24, 2026',
+          sections: [
+            {
+              h: '1. Overview',
+              p: [
+                'Daily Digest (daily-digest.shenghaupeng.com) is a personal AI news briefing web application. This policy explains what data we collect, how it is used, and the third-party services involved.'
+              ]
+            },
+            {
+              h: '2. Information We Collect',
+              ul: [
+                'Account information (optional): If you create an account, we store your email address, username, and a salted password hash. Plaintext passwords are never stored.',
+                'Preferences & notifications: Saved news topics, locations, preferred sources, display language, daily digest schedule settings, and in-app digest notifications are stored in our Neon Postgres database.',
+                'Location detection (optional): Only when you click "Detect my location" do we request your browser location (resolved via OpenStreetMap Nominatim) or perform an IP lookup (via ipapi.co) to prefill the location input. Exact coordinates are not saved to our servers.'
+              ]
+            },
+            {
+              h: '3. Local Storage & Cookies',
+              p: [
+                'We do not use third-party advertising cookies or behavioral tracking scripts. We only use browser localStorage to keep your signed-in session token (dailyDigestToken), display language (dailyDigestLang), and light/dark theme preference (dailyDigestTheme).'
+              ]
+            },
+            {
+              h: '4. Third-Party Services',
+              ul: [
+                'Hosting & infrastructure: Vercel hosts the web application and scheduled jobs; Neon provides the managed Postgres database.',
+                'News feeds: Headlines and links are fetched from public RSS feeds (such as Google News, BBC, Reuters, NYT, The Guardian, and WSJ).',
+                'AI summarization: News headlines and rough location text are sent to Groq (primary) or Google Gemini API (fallback) solely to generate summaries and resolve city/region names. Your email address and password are never sent to AI providers.'
+              ]
+            },
+            {
+              h: '5. Data Retention & Deletion',
+              p: [
+                'You can delete individual saved preferences and notifications directly inside the app at any time. To request full account deletion or report a privacy concern, please open an issue on our GitHub repository.'
+              ]
+            },
+            {
+              h: '6. Contact',
+              contact: 'Questions about this Privacy Policy? Reach out via '
+            }
+          ]
+        },
+        zh: {
+          pageTitle: '隱私權政策 — Daily Digest',
+          'nav-home': '首頁',
+          'nav-terms': '服務條款',
+          'footer-privacy': '隱私權政策',
+          'footer-terms': '服務條款',
+          title: '隱私權政策',
+          updated: '最後更新：2026 年 12 月 24 日',
+          sections: [
+            {
+              h: '一、政策簡介',
+              p: [
+                'Daily Digest（daily-digest.shenghaupeng.com）是一個 AI 每日新聞摘要網頁服務。本政策說明我們會蒐集哪些資料、如何使用這些資料，以及所串接的第三方服務。'
+              ]
+            },
+            {
+              h: '二、我們蒐集的資料',
+              ul: [
+                '帳號資料（選填）：若您註冊帳號，我們會儲存您的 Email、使用者名稱及經加鹽雜湊處理後的密碼，絕不以明文儲存密碼。',
+                '偏好與通知資料：您主動儲存的新聞主題、地點、來源偏好、顯示語言、每日摘要排程設定與站內通知，將儲存於 Neon Postgres 資料庫。',
+                '位置偵測（選用）：僅在您點擊「自動偵測地點」時，透過瀏覽器定位（經 OpenStreetMap Nominatim 轉換地名）或 IP 查詢（經 ipapi.co）自動帶入地點欄；伺服器不會儲存您的精確經緯度。'
+              ]
+            },
+            {
+              h: '三、本機儲存空間與 Cookie',
+              p: [
+                '本服務不使用任何第三方廣告 Cookie 或追蹤腳本。我們僅使用瀏覽器 localStorage 保存您的登入驗證權杖（dailyDigestToken）、顯示語言（dailyDigestLang）與深淺色主題偏好（dailyDigestTheme）。'
+              ]
+            },
+            {
+              h: '四、第三方服務',
+              ul: [
+                '網站託管與資料庫：本網站與排程任務託管於 Vercel，資料庫由 Neon Postgres 提供。',
+                '新聞來源：新聞標題與連結抓取自公開 RSS（例如 Google News、BBC、Reuters、NYT、The Guardian、WSJ 等）。',
+                'AI 摘要引擎：我們僅會將公開新聞標題與地點文字傳送至 Groq（主力）或 Google Gemini API（備援）以產生摘要與辨識地區，絕不會將您的 Email 或密碼傳送給 AI 供應商。'
+              ]
+            },
+            {
+              h: '五、資料保存與刪除',
+              p: [
+                '您可隨時在網站內直接刪除個別已存偏好與通知。如需申請完整刪除帳號或有任何隱私相關疑問，請透過下方 GitHub Issues 與我們聯繫。'
+              ]
+            },
+            {
+              h: '六、聯絡方式',
+              contact: '如對本隱私權政策有任何問題，請前往此處回報：'
+            }
+          ]
+        }
+      };
+
+      function initTheme() {
+        let theme = 'light';
+        try {
+          if (window.localStorage.getItem(THEME_KEY) === 'dark') theme = 'dark';
+        } catch (e) {}
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+        document.body.classList.toggle('dark', theme === 'dark');
+      }
+
+      function render(lang) {
+        const dict = COPY[lang] || COPY.en;
+        document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+        document.title = dict.pageTitle;
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const k = el.getAttribute('data-i18n');
+          if (dict[k]) el.textContent = dict[k];
+        });
+        const container = document.getElementById('legalContent');
+        container.innerHTML = dict.sections.map(sec => {
+          const paras = (sec.p || []).map(t => `<p>${t}</p>`).join('');
+          const list = sec.ul ? `<ul>${sec.ul.map(li => `<li>${li}</li>`).join('')}</ul>` : '';
+          const contact = sec.contact
+            ? `<p>${sec.contact}<a href="${REPO_ISSUES}" target="_blank" rel="noopener">GitHub Issues</a>.</p>`
+            : '';
+          return `<section class="legal-section"><h2>${sec.h}</h2>${paras}${list}${contact}</section>`;
+        }).join('');
+      }
+
+      let lang = 'en';
+      try {
+        const stored = window.localStorage.getItem(LANG_KEY);
+        if (stored === 'en' || stored === 'zh') lang = stored;
+      } catch (e) {}
+      initTheme();
+      render(lang);
+      document.documentElement.classList.remove('i18n-loading');
+    </script>
+  </body>
+</html>

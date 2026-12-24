@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Terms of Service — Daily Digest</title>
+    <meta name="description" content="Terms of Service for Daily Digest covering personal informational use, AI summary disclaimers, and third-party news sources." />
+    <link rel="canonical" href="https://daily-digest.shenghaupeng.com/terms.html" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="digest.css" />
+    <script>
+      (function () {
+        try {
+          if (window.localStorage.getItem('dailyDigestLang') === 'zh') {
+            document.documentElement.classList.add('i18n-loading');
+            document.documentElement.lang = 'zh-Hant';
+          }
+          if (window.localStorage.getItem('dailyDigestTheme') === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      .legal-doc { max-width: 740px; }
+      .legal-meta {
+        margin-top: 10px;
+        color: var(--ink-3);
+      }
+      .legal-section {
+        padding: 24px 0;
+        border-bottom: 1px solid var(--rule);
+      }
+      .legal-section:last-of-type { border-bottom: 0; }
+      .legal-section h2 {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin-bottom: 10px;
+      }
+      .legal-section p {
+        color: var(--ink-2);
+        margin-bottom: 10px;
+      }
+      .legal-section p:last-child { margin-bottom: 0; }
+      .legal-section ul {
+        margin: 8px 0 10px 20px;
+        color: var(--ink-2);
+      }
+      .legal-section li { margin-bottom: 6px; }
+      .legal-section a {
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .top-links {
+        position: absolute;
+        top: 24px;
+        right: var(--gutter);
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 14px;
+      }
+      .top-links a {
+        color: var(--ink-2);
+        text-decoration: none;
+      }
+      .top-links a:hover { color: var(--ink); }
+    </style>
+  </head>
+  <body>
+    <a class="brand-top" href="/">
+      <img src="/logo.png" alt="" class="brand-mark" width="28" height="28" />
+      <span>Daily Digest</span>
+    </a>
+    <div class="top-links">
+      <a href="/" data-i18n="nav-home">Home</a>
+      <a href="/privacy.html" data-i18n="nav-privacy">Privacy Policy</a>
+    </div>
+
+    <header>
+      <h1 data-i18n="title">Terms of Service</h1>
+      <p class="legal-meta mono" data-i18n="updated">LAST UPDATED: DECEMBER 24, 2026</p>
+    </header>
+
+    <main>
+      <article class="card legal-doc" id="legalContent"></article>
+      <footer class="site-footer">
+        <a href="/" data-i18n="nav-home">Home</a>
+        <span aria-hidden="true">·</span>
+        <a href="/privacy.html" data-i18n="footer-privacy">Privacy Policy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/terms.html" data-i18n="footer-terms">Terms of Service</a>
+      </footer>
+    </main>
+
+    <script>
+      const LANG_KEY = 'dailyDigestLang';
+      const THEME_KEY = 'dailyDigestTheme';
+      const REPO_ISSUES = 'https://github.com/howard0911/news-summary/issues';
+
+      const COPY = {
+        en: {
+          pageTitle: 'Terms of Service — Daily Digest',
+          'nav-home': 'Home',
+          'nav-privacy': 'Privacy Policy',
+          'footer-privacy': 'Privacy Policy',
+          'footer-terms': 'Terms of Service',
+          title: 'Terms of Service',
+          updated: 'LAST UPDATED: DECEMBER 24, 2026',
+          sections: [
+            {
+              h: '1. Acceptance of Terms',
+              p: [
+                'By accessing or using Daily Digest (daily-digest.shenghaupeng.com), you agree to be bound by these Terms of Service. If you do not agree, please discontinue use of the service.'
+              ]
+            },
+            {
+              h: '2. Description of Service',
+              p: [
+                'Daily Digest aggregates publicly available news headlines from RSS feeds and generates automated briefings using third-party Large Language Models. The service is provided for personal, non-commercial informational purposes only.'
+              ]
+            },
+            {
+              h: '3. AI-Generated Content Disclaimer',
+              p: [
+                'Summaries and takeaways are generated automatically by AI models and may occasionally contain inaccuracies, omissions, or outdated context. They do not constitute financial, legal, medical, or professional advice. Always verify important information using the linked original news articles.'
+              ]
+            },
+            {
+              h: '4. Third-Party Content & Intellectual Property',
+              p: [
+                'All news headlines, publication names, and external links remain the intellectual property of their respective publishers. Daily Digest does not claim ownership over third-party journalism and is not responsible for the content or availability of external websites.'
+              ]
+            },
+            {
+              h: '5. Acceptable Use',
+              ul: [
+                'Do not abuse, overload, or attempt unauthorized automated scraping of our API endpoints.',
+                'Do not attempt to access other users’ accounts, credentials, or private preferences.',
+                'You are responsible for maintaining the confidentiality of your account password.'
+              ]
+            },
+            {
+              h: '6. Disclaimer of Warranties & Changes',
+              p: [
+                'Daily Digest is provided on an "as is" and "as available" basis without warranties of any kind. We may modify, suspend, or discontinue any part of the service or update these terms at any time without prior notice.'
+              ]
+            },
+            {
+              h: '7. Contact',
+              contact: 'Questions or feedback regarding these Terms? Open an issue via '
+            }
+          ]
+        },
+        zh: {
+          pageTitle: '服務條款 — Daily Digest',
+          'nav-home': '首頁',
+          'nav-privacy': '隱私權政策',
+          'footer-privacy': '隱私權政策',
+          'footer-terms': '服務條款',
+          title: '服務條款',
+          updated: '最後更新：2026 年 12 月 24 日',
+          sections: [
+            {
+              h: '一、條款同意',
+              p: [
+                '當您存取或使用 Daily Digest（daily-digest.shenghaupeng.com）時，即表示您同意遵守本服務條款。若您不同意本條款之任何內容，請停止使用本服務。'
+              ]
+            },
+            {
+              h: '二、服務內容',
+              p: [
+                'Daily Digest 彙整公開 RSS 新聞標題並透過第三方大型語言模型自動產生摘要，僅供個人、非商業之資訊閱讀參考使用。'
+              ]
+            },
+            {
+              h: '三、AI 生成內容免責聲明',
+              p: [
+                '本服務呈現之重點與摘要皆由 AI 模型自動生成，可能偶爾出現誤差、遺漏或時效偏差，不構成任何投資、法律、醫療或其他專業建議。重要資訊請務必點擊原始新聞連結查證。'
+              ]
+            },
+            {
+              h: '四、第三方內容與智慧財產權',
+              p: [
+                '所有新聞標題、媒體名稱及外部連結之智慧財產權均歸屬各原出版媒體所有。Daily Digest 不主張第三方新聞內容之所有權，亦不對外部網站的內容或可用性負責。'
+              ]
+            },
+            {
+              h: '五、合理使用規範',
+              ul: [
+                '請勿濫用、過度呼叫或未經授權大量爬取本服務之 API 端點。',
+                '請勿嘗試存取他人帳號、憑證或私密偏好設定。',
+                '您需自行妥善保管個人帳號密碼之安全。'
+              ]
+            },
+            {
+              h: '六、免責聲明與條款變更',
+              p: [
+                '本服務以「現況」及「可用」基礎提供，不提供任何明示或默示之擔保。我們保留隨時修改、暫停、終止服務或更新本條款之權利，恕不另行通知。'
+              ]
+            },
+            {
+              h: '七、聯絡方式',
+              contact: '如對本服務條款有任何疑問或建議，請前往此處回報：'
+            }
+          ]
+        }
+      };
+
+      function initTheme() {
+        let theme = 'light';
+        try {
+          if (window.localStorage.getItem(THEME_KEY) === 'dark') theme = 'dark';
+        } catch (e) {}
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+        document.body.classList.toggle('dark', theme === 'dark');
+      }
+
+      function render(lang) {
+        const dict = COPY[lang] || COPY.en;
+        document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+        document.title = dict.pageTitle;
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const k = el.getAttribute('data-i18n');
+          if (dict[k]) el.textContent = dict[k];
+        });
+        const container = document.getElementById('legalContent');
+        container.innerHTML = dict.sections.map(sec => {
+          const paras = (sec.p || []).map(t => `<p>${t}</p>`).join('');
+          const list = sec.ul ? `<ul>${sec.ul.map(li => `<li>${li}</li>`).join('')}</ul>` : '';
+          const contact = sec.contact
+            ? `<p>${sec.contact}<a href="${REPO_ISSUES}" target="_blank" rel="noopener">GitHub Issues</a>.</p>`
+            : '';
+          return `<section class="legal-section"><h2>${sec.h}</h2>${paras}${list}${contact}</section>`;
+        }).join('');
+      }
+
+      let lang = 'en';
+      try {
+        const stored = window.localStorage.getItem(LANG_KEY);
+        if (stored === 'en' || stored === 'zh') lang = stored;
+      } catch (e) {}
+      initTheme();
+      render(lang);
+      document.documentElement.classList.remove('i18n-loading');
+    </script>
+  </body>
+</html>

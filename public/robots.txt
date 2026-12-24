@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /account.html
+Disallow: /preferences.html
+Disallow: /notifications.html
+
+Sitemap: https://daily-digest.shenghaupeng.com/sitemap.xml

@@ -3,14 +3,32 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Daily Digest</title>
+    <title>Daily Digest — AI Daily News Briefing &amp; Summarizer</title>
+    <meta name="description" content="Get a concise AI-powered daily news briefing in seconds from Google News, BBC, Reuters, NYT, The Guardian, and WSJ by topic and city." />
+    <link rel="canonical" href="https://daily-digest.shenghaupeng.com/" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta property="og:title" content="Daily Digest" />
-    <meta property="og:description" content="AI-powered daily news briefing distilled in seconds." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Daily Digest" />
+    <meta property="og:url" content="https://daily-digest.shenghaupeng.com/" />
+    <meta property="og:title" content="Daily Digest — AI Daily News Briefing &amp; Summarizer" />
+    <meta property="og:description" content="Enter a topic and city to distill the past 24 hours of global news into a concise AI briefing." />
     <meta property="og:image" content="https://daily-digest.shenghaupeng.com/apple-touch-icon.png" />
     <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Daily Digest — AI Daily News Briefing &amp; Summarizer" />
+    <meta name="twitter:description" content="Enter a topic and city to distill the past 24 hours of global news into a concise AI briefing." />
     <meta name="twitter:image" content="https://daily-digest.shenghaupeng.com/apple-touch-icon.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Daily Digest",
+        "url": "https://daily-digest.shenghaupeng.com/",
+        "applicationCategory": "NewsApplication",
+        "operatingSystem": "Web",
+        "description": "AI-powered daily news briefing that distills the past 24 hours of global news by topic and city."
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
@@ -451,6 +469,52 @@
         pointer-events: none;
       }
 
+      .hero-legal {
+        position: fixed;
+        z-index: 3;
+        bottom: 10px;
+        left: 0;
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+        font-size: 11.5px;
+        color: var(--mute);
+        transition: opacity 0.4s var(--ease);
+      }
+
+      .hero-legal a {
+        color: var(--sub);
+        text-decoration: none;
+      }
+
+      .hero-legal a:hover {
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      body.revealed .hero-legal {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .auth-legal {
+        margin-top: 12px;
+        display: flex;
+        gap: 10px;
+        font-size: 12px;
+        color: var(--sub);
+      }
+
+      .auth-legal a {
+        color: var(--sub);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .auth-legal a:hover { color: var(--ink); }
+
       /* ---------- Results (Slides up as Primary Content) ---------- */
       .results {
         max-width: 1040px;
@@ -883,6 +947,11 @@
         </form>
         <div class="auth-page-footer">
           <button type="button" class="btn-outline auth-close" id="authCloseBtn" data-i18n="auth-close">Back</button>
+          <div class="auth-legal">
+            <a href="/privacy.html" data-i18n="footer-privacy">Privacy Policy</a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms.html" data-i18n="footer-terms">Terms of Service</a>
+          </div>
         </div>
       </div>
     </section>
@@ -970,6 +1039,11 @@
             <span class="mono" style="color: var(--ink-3);" id="wireCount"></span>
           </div>
           <div class="news-list" id="newsList"></div>
+          <footer class="site-footer">
+            <a href="/privacy.html" data-i18n="footer-privacy">Privacy Policy</a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms.html" data-i18n="footer-terms">Terms of Service</a>
+          </footer>
         </section>
       </main>
     </div>
@@ -977,6 +1051,11 @@
     <div class="logos">
       <span class="lbl">Sources</span>
       <span>Google News</span><span>BBC</span><span>Reuters</span><span>The Guardian</span><span>NYT</span><span>WSJ</span>
+    </div>
+    <div class="hero-legal">
+      <a href="/privacy.html" data-i18n="footer-privacy">Privacy Policy</a>
+      <span aria-hidden="true">·</span>
+      <a href="/terms.html" data-i18n="footer-terms">Terms of Service</a>
     </div>
 
     <script>
@@ -1046,7 +1125,9 @@
           "wire-dispatches": "{count} DISPATCHES",
           "error-fetch": "Failed to fetch news.",
           "error-unsupported-location": "This location is not supported.",
-          "ai-disabled": "AI summarization is currently unavailable. News articles are displayed without AI-generated summaries."
+          "ai-disabled": "AI summarization is currently unavailable. News articles are displayed without AI-generated summaries.",
+          "footer-privacy": "Privacy Policy",
+          "footer-terms": "Terms of Service"
         },
         zh: {
           "hero-l1": "今日世界動態，",
@@ -1113,7 +1194,9 @@
           "wire-dispatches": "{count} 則頭條",
           "error-fetch": "無法取得新聞，請稍後再試。",
           "error-unsupported-location": "不支援此地點，請輸入常見城市或國家。",
-          "ai-disabled": "目前無法使用 AI 摘要服務，以下直接顯示最新新聞標題。"
+          "ai-disabled": "目前無法使用 AI 摘要服務，以下直接顯示最新新聞標題。",
+          "footer-privacy": "隱私權政策",
+          "footer-terms": "服務條款"
         }
       };
 
