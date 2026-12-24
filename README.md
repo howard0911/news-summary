@@ -4,7 +4,7 @@
 
 # Daily Digest – AI News Summarizer
 
-**Live Demo:** https://daily-digest.shenghaupeng.com
+**Live Demo:** https://dailydigest.shenghaupeng.com
 
 Daily Digest is a lightweight, AI‑powered news dashboard hosted on **Vercel** with **Neon Postgres**, using **Groq** as the primary LLM with automatic failover to **Google Gemini API**.  
 It aggregates global news from **Google News** or selected **RSS sources** (BBC, CNN, NYT, Guardian, etc.) and produces parallel bilingual summaries (English + Traditional Chinese).

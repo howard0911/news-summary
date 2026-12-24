@@ -5,4 +5,4 @@ Disallow: /account.html
 Disallow: /preferences.html
 Disallow: /notifications.html
 
-Sitemap: https://daily-digest.shenghaupeng.com/sitemap.xml
+Sitemap: https://dailydigest.shenghaupeng.com/sitemap.xml
