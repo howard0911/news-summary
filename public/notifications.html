@@ -6,6 +6,19 @@
     <title>Notifications</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%226%22 fill=%22%23C2361C%22/></svg>" />
     <link rel="stylesheet" href="digest.css" />
+    <script>
+      (function () {
+        try {
+          if (window.localStorage.getItem('dailyDigestLang') === 'zh') {
+            document.documentElement.classList.add('i18n-loading');
+            document.documentElement.lang = 'zh-Hant';
+          }
+          if (window.localStorage.getItem('dailyDigestTheme') === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <style>
       main > .card { max-width: 860px; }
 
@@ -69,8 +82,8 @@
           </div>
           <div>
             <button class="account-menu-item" id="menuHome" type="button" data-i18n="menu-home">Home</button>
-            <button class="account-menu-item" id="menuNotifications" type="button" data-i18n="menu-notifications">
-              Notifications
+            <button class="account-menu-item" id="menuNotifications" type="button">
+              <span data-i18n="menu-notifications">Notifications</span>
               <span class="menu-badge" id="menuNotificationBadge">0</span>
             </button>
             <button class="account-menu-item" id="menuSavedPreferences" type="button" data-i18n="menu-saved-preferences">Saved Preferences</button>
@@ -493,8 +506,10 @@
       function applyTheme(theme) {
         const body = document.body;
         if (theme === 'dark') {
+          document.documentElement.classList.add('dark');
           body.classList.add('dark');
         } else {
+          document.documentElement.classList.remove('dark');
           body.classList.remove('dark');
         }
         if (themeToggle) {
@@ -519,12 +534,11 @@
         }
       }
 
-      document.addEventListener('DOMContentLoaded', () => {
-        initTheme();
-        initLanguage();
-        loadCurrentUser();
-        loadNotifications();
-      });
+      initTheme();
+      initLanguage();
+      document.documentElement.classList.remove('i18n-loading');
+      loadCurrentUser();
+      loadNotifications();
     </script>
   </body>
 </html>

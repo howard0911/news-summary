@@ -971,10 +971,12 @@ def get_notification_settings():
         ).fetchone()
     finally:
         conn.close()
+    tz_name = _get_digest_timezone()
     if not row:
-        return jsonify({"settings": None})
+        return jsonify({"settings": None, "timezone": tz_name})
     return jsonify(
         {
+            "timezone": tz_name,
             "settings": {
                 "digest_time": row["digest_time"],
                 "enabled": bool(row["enabled"]),
@@ -1002,11 +1004,12 @@ def update_notification_settings():
     try:
         conn.execute(
             """
-            INSERT INTO notification_settings (user_id, digest_time, enabled, updated_at)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO notification_settings (user_id, digest_time, enabled, last_sent_date, updated_at)
+            VALUES (?, ?, ?, NULL, ?)
             ON CONFLICT(user_id) DO UPDATE SET
                 digest_time=excluded.digest_time,
                 enabled=excluded.enabled,
+                last_sent_date=NULL,
                 updated_at=excluded.updated_at
             """,
             (user_id, digest_time, int(enabled), updated_at),
@@ -1015,7 +1018,26 @@ def update_notification_settings():
     finally:
         conn.close()
 
-    return jsonify({"status": "ok", "updated_at": updated_at})
+    return jsonify({"status": "ok", "updated_at": updated_at, "timezone": _get_digest_timezone()})
+
+
+@app.post("/api/notifications/send-now")
+def send_notification_now():
+    """Generate and deliver a digest notification immediately for the authenticated user."""
+    user_id = require_auth()
+    if not user_id:
+        return jsonify({"error": "unauthorized"}), 401
+
+    try:
+        created = create_digest_and_notification(user_id)
+    except (UnknownRegionError, UnknownSourceError) as e:
+        return jsonify({"error": str(e)}), 400
+    except LocationLookupError as e:
+        return jsonify({"error": str(e)}), 502
+
+    if not created:
+        return jsonify({"error": "no_news_found"}), 404
+    return jsonify({"status": "ok"})
 
 
 @app.get("/api/notifications")
@@ -1513,8 +1535,12 @@ def create_digest_and_notification(user_id: int) -> bool:
     return True
 
 
+def _get_digest_timezone() -> str:
+    return os.getenv("DIGEST_TIMEZONE", "America/Chicago")
+
+
 def _now_in_digest_timezone() -> datetime:
-    tz_name = os.getenv("DIGEST_TIMEZONE", "Asia/Taipei")
+    tz_name = _get_digest_timezone()
     try:
         return datetime.now(ZoneInfo(tz_name))
     except ZoneInfoNotFoundError:

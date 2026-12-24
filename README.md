@@ -79,7 +79,7 @@ When `DATABASE_URL` is unset locally, the app automatically uses local SQLite (`
 1. Import this repository in [Vercel](https://vercel.com/dashboard).
    - Static files in `public/` are served directly from Vercel's CDN (zero cold start).
    - Root `app.py` exports the Flask app for Vercel Python Functions (Fluid Compute).
-   - `vercel.json` configures `maxDuration` and the `daily-digest` Vercel Schedule (runs every 15 minutes in `Asia/Taipei`).
+   - `vercel.json` configures `maxDuration` and the `daily-digest` Vercel Schedule (runs every 15 minutes in `America/Chicago`).
 2. Add **Neon Postgres** from the Vercel Storage Marketplace and connect it to the project (auto-injects `DATABASE_URL`).
 3. Configure the environment variables below in **Project Settings → Environment Variables**, then redeploy.
 
@@ -128,7 +128,7 @@ SECRET_KEY=your_fixed_random_secret_key
 DATABASE_URL=postgresql://...   # Auto-injected by Neon Postgres on Vercel; omit locally to use SQLite
 DB_PATH=backend/app.db          # Local SQLite path when DATABASE_URL is unset
 CRON_SECRET=your_cron_secret    # Required by POST /api/cron/daily-digest (Vercel Schedules)
-DIGEST_TIMEZONE=Asia/Taipei     # Timezone for matching user digest_time (default: Asia/Taipei)
+DIGEST_TIMEZONE=America/Chicago # Timezone for matching user digest_time (default: America/Chicago)
 ```
 
 ---

@@ -6,6 +6,19 @@
     <title>Settings</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%226%22 fill=%22%23C2361C%22/></svg>" />
     <link rel="stylesheet" href="digest.css" />
+    <script>
+      (function () {
+        try {
+          if (window.localStorage.getItem('dailyDigestLang') === 'zh') {
+            document.documentElement.classList.add('i18n-loading');
+            document.documentElement.lang = 'zh-Hant';
+          }
+          if (window.localStorage.getItem('dailyDigestTheme') === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <style>
       .account-layout {
         display: grid;
@@ -115,8 +128,8 @@
           </div>
           <div>
             <button class="account-menu-item" id="menuHome" type="button" data-i18n="menu-home">Home</button>
-            <button class="account-menu-item" id="menuNotifications" type="button" data-i18n="menu-notifications">
-              Notifications
+            <button class="account-menu-item" id="menuNotifications" type="button">
+              <span data-i18n="menu-notifications">Notifications</span>
               <span class="menu-badge" id="menuNotificationBadge">0</span>
             </button>
             <button class="account-menu-item" id="menuSavedPreferences" type="button" data-i18n="menu-saved-preferences">Saved Preferences</button>
@@ -215,6 +228,7 @@
                     <div>
                       <label for="digestTime" data-i18n="notification-digest-time">Daily digest time</label>
                       <input id="digestTime" name="digestTime" type="time" required />
+                      <div class="account-status" id="digestTimezoneNote" data-i18n="notification-timezone-note">Timezone: America/Chicago (Chicago time, checked every 15 min)</div>
                     </div>
                     <div class="checkbox-row">
                       <input id="digestEnabled" name="digestEnabled" type="checkbox" />
@@ -224,6 +238,7 @@
                     </div>
                     <div class="account-actions">
                       <button type="submit" data-i18n="notification-save">Save notification settings</button>
+                      <button type="button" class="btn-outline" id="sendDigestNowBtn" data-i18n="notification-send-now">Send digest now</button>
                     </div>
                     <div class="account-status" id="notificationStatus" data-i18n="notification-status">Configure when to receive your digest.</div>
                   </form>
@@ -262,8 +277,13 @@
           "accounting-password-status": "Update your password anytime.",
           "notification-settings-title": "Notification Settings",
           "notification-digest-time": "Daily digest time",
+          "notification-timezone-note": "Timezone: America/Chicago (Chicago time, checked every 15 min)",
           "notification-enable": "Enable daily digest",
           "notification-save": "Save notification settings",
+          "notification-send-now": "Send digest now",
+          "notification-sending": "Generating and sending digest...",
+          "notification-sent-now": "Digest notification sent! Check Notifications.",
+          "notification-send-failed": "Failed to send digest notification.",
           "notification-status": "Configure when to receive your digest.",
           "status-username-required": "Username required.",
           "status-username-invalid": "Username must be 2-30 characters.",
@@ -303,8 +323,13 @@
           "accounting-password-status": "你可以隨時更新密碼。",
           "notification-settings-title": "通知設定",
           "notification-digest-time": "每日摘要時間",
+          "notification-timezone-note": "時區：America/Chicago（芝加哥時間，每 15 分鐘自動檢查）",
           "notification-enable": "啟用每日摘要",
           "notification-save": "儲存通知設定",
+          "notification-send-now": "立即發送今日摘要",
+          "notification-sending": "正在產生並發送摘要通知…",
+          "notification-sent-now": "已發送摘要通知！請到「通知」頁面查看。",
+          "notification-send-failed": "發送摘要通知失敗。",
           "notification-status": "設定每日摘要的時間。",
           "status-username-required": "請輸入使用者名稱。",
           "status-username-invalid": "使用者名稱需 2-30 字。",
@@ -350,6 +375,8 @@
       const confirmPasswordInput = document.getElementById('confirmPassword');
       const notificationForm = document.getElementById('notificationForm');
       const notificationStatus = document.getElementById('notificationStatus');
+      const sendDigestNowBtn = document.getElementById('sendDigestNowBtn');
+      const digestTimezoneNote = document.getElementById('digestTimezoneNote');
       const digestTimeInput = document.getElementById('digestTime');
       const digestEnabledInput = document.getElementById('digestEnabled');
       const accordionItems = document.querySelectorAll('.account-accordion-item');
@@ -721,6 +748,34 @@
         });
       }
 
+      if (sendDigestNowBtn) {
+        sendDigestNowBtn.addEventListener('click', async () => {
+          const token = getAuthToken();
+          if (!token) return;
+          sendDigestNowBtn.disabled = true;
+          if (notificationStatus) notificationStatus.textContent = translations[currentLang]['notification-sending'];
+          try {
+            const resp = await fetch('/api/notifications/send-now', {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${token}`
+              }
+            });
+            if (!resp.ok) {
+              if (notificationStatus) notificationStatus.textContent = translations[currentLang]['notification-send-failed'];
+              return;
+            }
+            if (notificationStatus) notificationStatus.textContent = translations[currentLang]['notification-sent-now'];
+            loadNotificationBadge();
+          } catch (e) {
+            console.error('send digest now error', e);
+            if (notificationStatus) notificationStatus.textContent = translations[currentLang]['notification-send-failed'];
+          } finally {
+            sendDigestNowBtn.disabled = false;
+          }
+        });
+      }
+
       document.addEventListener('click', (event) => {
         if (!isMenuOpen) return;
         const target = event.target;
@@ -750,8 +805,10 @@
       function applyTheme(theme) {
         const body = document.body;
         if (theme === 'dark') {
+          document.documentElement.classList.add('dark');
           body.classList.add('dark');
         } else {
+          document.documentElement.classList.remove('dark');
           body.classList.remove('dark');
         }
         if (themeToggle) {
@@ -776,11 +833,10 @@
         }
       }
 
-      document.addEventListener('DOMContentLoaded', () => {
-        initTheme();
-        initLanguage();
-        loadCurrentUser();
-      });
+      initTheme();
+      initLanguage();
+      document.documentElement.classList.remove('i18n-loading');
+      loadCurrentUser();
     </script>
   </body>
 </html>

@@ -26,6 +26,7 @@
   color-scheme: light;
 }
 
+html.dark,
 body.dark {
   --paper: #111214;
   --paper-raised: #18191C;
@@ -59,6 +60,10 @@ body {
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
   transition: background-color 200ms ease, color 200ms ease;
+}
+
+html.i18n-loading body {
+  visibility: hidden;
 }
 
 ::selection { background: var(--wash); }

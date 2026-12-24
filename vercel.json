@@ -8,7 +8,7 @@
   "schedules": {
     "daily-digest": {
       "schedule": "*/15 * * * *",
-      "timezone": "Asia/Taipei",
+      "timezone": "America/Chicago",
       "path": "/api/cron/daily-digest",
       "requestMethod": "POST"
     }
