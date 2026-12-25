@@ -1363,7 +1363,7 @@
       function placeHand(g, tile, left, t) {
         const a = 2 * Math.PI * t / LOOP, ph = left ? 0 : Math.PI, portrait = H > W;
         const hw = W * (portrait ? .74 : .53), hh = hw * (.40 * 1520) / (.47 * 2688);
-        const cy = H * (portrait ? .72 : .53);
+        const cy = H * (portrait ? .78 : .53);
         const baseReach = (.032 * Math.sin(a + ph) + .011 * Math.sin(2 * a + 1.3 + ph)) * W;
         const reach = baseReach + reachExtra * W;
         const sc = 1 + .065 * Math.sin(a + .9 + ph);
