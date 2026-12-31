@@ -251,6 +251,12 @@
                         <span data-i18n="notification-enable">Enable daily digest</span>
                       </label>
                     </div>
+                    <div class="checkbox-row">
+                      <input id="digestEmailEnabled" name="digestEmailEnabled" type="checkbox" checked />
+                      <label for="digestEmailEnabled">
+                        <span data-i18n="notification-email-enable">Also send daily briefing to my email</span>
+                      </label>
+                    </div>
                     <div class="account-actions">
                       <button type="submit" data-i18n="notification-save">Save notification settings</button>
                       <button type="button" class="btn-outline" id="sendDigestNowBtn" data-i18n="notification-send-now">Send digest now</button>
@@ -301,10 +307,12 @@
           "notification-digest-time": "Daily digest time",
           "notification-timezone-note": "Timezone: America/Chicago (Chicago time, checked every 15 min)",
           "notification-enable": "Enable daily digest",
+          "notification-email-enable": "Also send daily briefing to my email",
           "notification-save": "Save notification settings",
           "notification-send-now": "Send digest now",
           "notification-sending": "Generating and sending digest...",
           "notification-sent-now": "Digest notification sent! Check Notifications.",
+          "notification-sent-now-email": "Digest sent to Notifications and your email!",
           "notification-send-failed": "Failed to send digest notification.",
           "notification-status": "Configure when to receive your digest.",
           "status-username-required": "Username required.",
@@ -351,10 +359,12 @@
           "notification-digest-time": "每日摘要時間",
           "notification-timezone-note": "時區：America/Chicago（芝加哥時間，每 15 分鐘自動檢查）",
           "notification-enable": "啟用每日摘要",
+          "notification-email-enable": "同時寄送每日簡報至我的 Email",
           "notification-save": "儲存通知設定",
           "notification-send-now": "立即發送今日摘要",
           "notification-sending": "正在產生並發送摘要通知…",
           "notification-sent-now": "已發送摘要通知！請到「通知」頁面查看。",
+          "notification-sent-now-email": "已發送至「通知」並寄送到你的 Email！",
           "notification-send-failed": "發送摘要通知失敗。",
           "notification-status": "設定每日摘要的時間。",
           "status-username-required": "請輸入使用者名稱。",
@@ -407,6 +417,7 @@
       const digestTimezoneNote = document.getElementById('digestTimezoneNote');
       const digestTimeInput = document.getElementById('digestTime');
       const digestEnabledInput = document.getElementById('digestEnabled');
+      const digestEmailEnabledInput = document.getElementById('digestEmailEnabled');
       const accordionItems = document.querySelectorAll('.account-accordion-item');
       const subItems = document.querySelectorAll('.account-subitem');
       let isMenuOpen = false;
@@ -540,6 +551,7 @@
           if (!settings) return;
           if (digestTimeInput) digestTimeInput.value = settings.digest_time || '';
           if (digestEnabledInput) digestEnabledInput.checked = !!settings.enabled;
+          if (digestEmailEnabledInput) digestEmailEnabledInput.checked = settings.email_enabled !== false;
         } catch (e) {
           console.error('loadNotificationSettings error', e);
         }
@@ -755,6 +767,7 @@
           if (!token) return;
           const digestTime = digestTimeInput?.value || '';
           const enabled = !!digestEnabledInput?.checked;
+          const emailEnabled = !!digestEmailEnabledInput?.checked;
           try {
             const resp = await fetch('/api/notification-settings', {
               method: 'PUT',
@@ -762,7 +775,7 @@
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${token}`
               },
-              body: JSON.stringify({ digest_time: digestTime, enabled })
+              body: JSON.stringify({ digest_time: digestTime, enabled, email_enabled: emailEnabled })
             });
             if (!resp.ok) {
               if (notificationStatus) notificationStatus.textContent = translations[currentLang]['status-notification-failed'];
@@ -789,11 +802,16 @@
                 Authorization: `Bearer ${token}`
               }
             });
+            const data = await resp.json().catch(() => ({}));
             if (!resp.ok) {
               if (notificationStatus) notificationStatus.textContent = translations[currentLang]['notification-send-failed'];
               return;
             }
-            if (notificationStatus) notificationStatus.textContent = translations[currentLang]['notification-sent-now'];
+            if (notificationStatus) {
+              notificationStatus.textContent = data.email_sent
+                ? translations[currentLang]['notification-sent-now-email']
+                : translations[currentLang]['notification-sent-now'];
+            }
             loadNotificationBadge();
           } catch (e) {
             console.error('send digest now error', e);

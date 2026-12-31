@@ -425,6 +425,60 @@
         cursor: not-allowed;
       }
 
+      .topic-chips {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        gap: 7px;
+        margin-top: 16px;
+        max-height: 120px;
+        overflow: hidden;
+        transition: opacity 0.4s var(--ease), max-height 0.45s var(--ease), margin-top 0.45s var(--ease);
+      }
+
+      body.revealed .topic-chips {
+        opacity: 0;
+        max-height: 0;
+        margin-top: 0;
+        pointer-events: none;
+      }
+
+      .topic-chips-label {
+        font-size: 12px;
+        color: var(--mute);
+        margin-right: 2px;
+      }
+
+      .topic-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--rule);
+        background: rgba(255, 255, 255, 0.72);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        color: var(--ink-2);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: border-color 0.2s, color 0.2s, background-color 0.2s, transform 0.2s var(--ease);
+      }
+
+      body.dark .topic-chip {
+        background: rgba(24, 25, 28, 0.72);
+      }
+
+      .topic-chip:hover {
+        border-color: var(--ink);
+        background: var(--ink);
+        color: var(--bg);
+        transform: translateY(-1px);
+      }
+
       .form-error {
         margin-top: 14px;
         padding: 10px 14px;
@@ -561,7 +615,44 @@
         letter-spacing: -0.03em;
       }
 
+      .res-head-right {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 14px;
+      }
+
       .res-meta { color: var(--sub); }
+
+      .res-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .res-action-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--rule-strong);
+        background: var(--paper-raised);
+        color: var(--ink);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: border-color 0.2s, background-color 0.2s, color 0.2s, transform 0.2s var(--ease);
+      }
+
+      .res-action-btn:hover,
+      .res-action-btn.is-copied {
+        border-color: var(--ink);
+        background: var(--ink);
+        color: var(--bg);
+        transform: translateY(-1px);
+      }
 
       .points { list-style: none; }
 
@@ -878,6 +969,8 @@
         .fields .f:nth-child(3) { grid-column: 1 / -1; }
         .fields .cta { grid-column: 1 / -1; }
         .fields .cta .btn-go { width: 100%; }
+        .topic-chips { margin-top: 12px; gap: 6px; }
+        .topic-chip { padding: 4px 10px; font-size: 11.5px; }
         .logos { bottom: 34px; gap: 10px 20px; font-size: 12.5px; }
         .point { grid-template-columns: 42px 1fr; gap: 14px; }
         .point-num { font-size: 32px; }
@@ -1051,6 +1144,15 @@
               <span class="pref-status" id="prefStatus"></span>
             </div>
 
+            <div class="topic-chips" id="topicChips" aria-label="Quick topics">
+              <span class="topic-chips-label" data-i18n="chips-try">Try:</span>
+              <button type="button" class="topic-chip" data-topic-en="AI" data-topic-zh="AI 人工智慧" data-location="Chicago" data-i18n="chip-1">AI · Chicago</button>
+              <button type="button" class="topic-chip" data-topic-en="Semiconductors" data-topic-zh="半導體" data-location="Taiwan" data-i18n="chip-2">Semiconductors · Taiwan</button>
+              <button type="button" class="topic-chip" data-topic-en="Markets" data-topic-zh="股市財經" data-location="United States" data-i18n="chip-3">Markets · US</button>
+              <button type="button" class="topic-chip" data-topic-en="Climate" data-topic-zh="氣候能源" data-location="London" data-i18n="chip-4">Climate · London</button>
+              <button type="button" class="topic-chip" data-topic-en="Tech" data-topic-zh="科技" data-location="Tokyo" data-i18n="chip-5">Tech · Tokyo</button>
+            </div>
+
             <div id="formError" class="form-error" hidden></div>
           </form>
         </section>
@@ -1063,7 +1165,13 @@
           <div id="takeawaySection">
             <div class="res-head rv" style="--i:0">
               <h2 data-i18n="things-to-watch">Things to Watch Today</h2>
-              <span class="mono res-meta" id="machineByline"></span>
+              <div class="res-head-right">
+                <span class="mono res-meta" id="machineByline"></span>
+                <div class="res-actions">
+                  <button type="button" class="res-action-btn" id="copyBriefingBtn" data-i18n="copy-briefing">Copy briefing</button>
+                  <button type="button" class="res-action-btn" id="shareBriefingBtn" data-i18n="share-briefing" hidden>Share</button>
+                </div>
+              </div>
             </div>
             <ol class="points" id="thingsToWatch"></ol>
             <div class="takeaway rv" id="takeawayBox" style="--i:4"></div>
@@ -1162,7 +1270,17 @@
           "error-unsupported-location": "This location is not supported.",
           "ai-disabled": "AI summarization is currently unavailable. News articles are displayed without AI-generated summaries.",
           "footer-privacy": "Privacy Policy",
-          "footer-terms": "Terms of Service"
+          "footer-terms": "Terms of Service",
+          "chips-try": "Try:",
+          "chip-1": "AI · Chicago",
+          "chip-2": "Semiconductors · Taiwan",
+          "chip-3": "Markets · US",
+          "chip-4": "Climate · London",
+          "chip-5": "Tech · Tokyo",
+          "copy-briefing": "Copy briefing",
+          "copied-briefing": "Copied ✓",
+          "share-briefing": "Share",
+          "share-sources": "Sources"
         },
         zh: {
           "hero-l1": "今日世界動態，",
@@ -1231,7 +1349,17 @@
           "error-unsupported-location": "不支援此地點，請輸入常見城市或國家。",
           "ai-disabled": "目前無法使用 AI 摘要服務，以下直接顯示最新新聞標題。",
           "footer-privacy": "隱私權政策",
-          "footer-terms": "服務條款"
+          "footer-terms": "服務條款",
+          "chips-try": "試試看：",
+          "chip-1": "AI · 芝加哥",
+          "chip-2": "半導體 · 台灣",
+          "chip-3": "美股市場 · 美國",
+          "chip-4": "氣候能源 · 倫敦",
+          "chip-5": "科技 · 東京",
+          "copy-briefing": "複製簡報",
+          "copied-briefing": "已複製 ✓",
+          "share-briefing": "分享",
+          "share-sources": "來源"
         }
       };
 
@@ -1245,6 +1373,8 @@
       let isMenuOpen = false;
       let hasGenerated = false;
       let lastPayload = null;
+      let lastQueryMeta = { topic: '', location: '' };
+      let copyResetTimer = null;
 
       // DOM refs
       const brandHome = document.getElementById('brandHome');
@@ -1299,6 +1429,9 @@
       const takeawayBox = document.getElementById('takeawayBox');
       const aiDisabledNotice = document.getElementById('aiDisabledNotice');
       const machineByline = document.getElementById('machineByline');
+      const copyBriefingBtn = document.getElementById('copyBriefingBtn');
+      const shareBriefingBtn = document.getElementById('shareBriefingBtn');
+      const topicChips = document.getElementById('topicChips');
       const wireCount = document.getElementById('wireCount');
       const newsList = document.getElementById('newsList');
 
@@ -2067,12 +2200,122 @@
         }).join('');
       }
 
+      function formatBriefingText(payload) {
+        if (!payload) return '';
+        const dict = translations[currentLang];
+        const chosen = usableTakeaway(payload.takeaways && payload.takeaways[currentLang]) || usableTakeaway(payload.takeaway);
+        if (!chosen) return '';
+
+        const structuredPoints = Array.isArray(chosen.points) && chosen.points.length
+          ? chosen.points
+          : splitPoints(chosen.things_to_watch).map(text => ({ text, sources: [] }));
+
+        const today = new Date().toISOString().slice(0, 10);
+        const titleParts = [lastQueryMeta.topic, lastQueryMeta.location].filter(Boolean).join(' · ');
+        const header = titleParts
+          ? `Daily Digest — ${titleParts} (${today})`
+          : `Daily Digest (${today})`;
+
+        const pointLines = structuredPoints.map((pt, i) => {
+          const srcList = Array.isArray(pt.sources) && pt.sources.length
+            ? `\n   ${dict['share-sources']}: ${pt.sources.map(s => (s.link ? `${s.name} (${s.link})` : s.name)).join(' | ')}`
+            : '';
+          return `${i + 1}. ${pt.text || ''}${srcList}`;
+        });
+
+        return [
+          header,
+          '',
+          ...pointLines,
+          '',
+          `${dict['takeaway']}: ${chosen.takeaway}`,
+          '',
+          '— Daily Digest (https://dailydigest.shenghaupeng.com)'
+        ].join('\n');
+      }
+
+      async function copyTextToClipboard(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+
+      if (shareBriefingBtn && typeof navigator.share === 'function') {
+        shareBriefingBtn.hidden = false;
+      }
+
+      if (copyBriefingBtn) {
+        copyBriefingBtn.addEventListener('click', async () => {
+          const text = formatBriefingText(lastPayload);
+          if (!text) return;
+          try {
+            await copyTextToClipboard(text);
+            copyBriefingBtn.textContent = translations[currentLang]['copied-briefing'];
+            copyBriefingBtn.classList.add('is-copied');
+            if (copyResetTimer) clearTimeout(copyResetTimer);
+            copyResetTimer = setTimeout(() => {
+              copyBriefingBtn.textContent = translations[currentLang]['copy-briefing'];
+              copyBriefingBtn.classList.remove('is-copied');
+            }, 2000);
+          } catch (e) {
+            console.error('Copy failed', e);
+          }
+        });
+      }
+
+      if (shareBriefingBtn) {
+        shareBriefingBtn.addEventListener('click', async () => {
+          const text = formatBriefingText(lastPayload);
+          if (!text || typeof navigator.share !== 'function') return;
+          const titleParts = [lastQueryMeta.topic, lastQueryMeta.location].filter(Boolean).join(' · ');
+          try {
+            await navigator.share({
+              title: titleParts ? `Daily Digest — ${titleParts}` : 'Daily Digest',
+              text,
+              url: 'https://dailydigest.shenghaupeng.com'
+            });
+          } catch (e) {
+            if (e && e.name !== 'AbortError') console.error('Share failed', e);
+          }
+        });
+      }
+
+      if (topicChips) {
+        topicChips.addEventListener('click', (event) => {
+          const btn = event.target instanceof HTMLElement ? event.target.closest('.topic-chip') : null;
+          if (!btn || generateBtn.disabled) return;
+          const topicVal = currentLang === 'zh' ? btn.dataset.topicZh : btn.dataset.topicEn;
+          const locVal = btn.dataset.location || '';
+          if (topicInput && topicVal) topicInput.value = topicVal;
+          if (addressInput && locVal) addressInput.value = locVal;
+          const presetSelect = document.getElementById('presetSource');
+          if (presetSelect) presetSelect.value = '';
+          if (typeof form.requestSubmit === 'function') {
+            form.requestSubmit();
+          } else {
+            form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+          }
+        });
+      }
+
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         const formData = new FormData(form);
         const params = new URLSearchParams();
-        params.append('region', (formData.get('address') || '').trim());
-        params.append('topic', formData.get('topic') || 'trending');
+        const regionVal = (formData.get('address') || '').trim();
+        const topicVal = (formData.get('topic') || 'trending').trim();
+        params.append('region', regionVal);
+        params.append('topic', topicVal);
         const presetSource = formData.get('presetSource') || '';
         if (presetSource) params.append('presetId', presetSource);
         params.append('lang', currentLang);
@@ -2097,6 +2340,7 @@
             throw new Error(translations[currentLang]['status-no-news']);
           }
 
+          lastQueryMeta = { topic: topicVal, location: regionVal };
           lastPayload = payload;
           hasGenerated = true;
           renderDigestPayload(payload);

@@ -133,6 +133,9 @@ DATABASE_URL=postgresql://...   # Auto-injected by Neon Postgres on Vercel; omit
 DB_PATH=backend/app.db          # Local SQLite path when DATABASE_URL is unset
 CRON_SECRET=your_cron_secret    # Required by POST /api/cron/daily-digest (Vercel Schedules)
 DIGEST_TIMEZONE=America/Chicago # Timezone for matching user digest_time (default: America/Chicago)
+RESEND_API_KEY=re_...           # Optional: enables scheduled & on-demand Daily Email Digest via Resend
+RESEND_FROM_EMAIL=Daily Digest <digest@dailydigest.shenghaupeng.com>
+PUBLIC_APP_URL=https://dailydigest.shenghaupeng.com
 ```
 
 ---
@@ -143,10 +146,14 @@ DIGEST_TIMEZONE=America/Chicago # Timezone for matching user digest_time (defaul
 app.py                    # Vercel Flask entrypoint (re-exports backend.app:app)
 vercel.json               # Vercel Functions & Schedules (daily-digest) config
 backend/app.py            # Flask API, Neon Postgres / SQLite DB layer, Groq/Gemini LLM router
-public/index.html         # Main UI + auth entry (served via Vercel CDN)
-public/account.html       # Settings (account + notification settings)
+public/index.html         # Main UI + dot-matrix hero + auth entry (served via Vercel CDN)
+public/account.html       # Settings (account, language & notification settings)
 public/preferences.html   # Saved preferences history
 public/notifications.html # Notifications feed
+public/privacy.html       # Privacy Policy
+public/terms.html         # Terms of Service
+public/robots.txt         # Search engine crawl rules
+public/sitemap.xml        # Public URL sitemap
 public/digest.css         # Shared stylesheet
 requirements.txt
 ```
@@ -174,7 +181,22 @@ requirements.txt
 - `DELETE /api/notifications/:id`
 - `GET /api/notification-settings`
 - `PUT /api/notification-settings`
+- `POST /api/notifications/send-now`
 - `POST /api/cron/daily-digest` (`Authorization: Bearer <CRON_SECRET>`)
+
+---
+
+## 🗺️ Roadmap
+
+### Next Up (High Impact)
+- [x] **Daily Email Digest (Resend)**: Deliver each user's personalized briefing and source links directly to their inbox on schedule (not only in-app notifications).
+- [x] **Instant Topic Chips**: One-click preset topic/city chips below the hero inputs (e.g., `AI · Chicago`, `Semiconductors · Taiwan`, `Markets · US`) so first-time visitors experience a briefing in one tap.
+- [x] **One-Click Share / Copy Briefing**: Copy a formatted briefing with source links or share via the native browser share sheet.
+
+### Future Enhancements
+- [ ] **Sign in with Google (OAuth)**: One-click authentication to reduce sign-up friction.
+- [ ] **Past Editions Archive**: Browse the last 7+ days of saved digests stored in the `digests` table.
+- [ ] **Point-Level Deep Dive ("Explain More")**: Expand any single key point with 2–3 sentences of background context and impact on demand.
 
 ---
 

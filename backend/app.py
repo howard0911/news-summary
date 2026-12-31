@@ -1,3 +1,4 @@
+import html
 import os
 import re
 import json
@@ -193,10 +194,12 @@ def _init_postgres_db(conn: _PostgresConnection) -> None:
             user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
             digest_time TEXT NOT NULL,
             enabled INTEGER NOT NULL DEFAULT 0,
+            email_enabled INTEGER NOT NULL DEFAULT 1,
             last_sent_date TEXT,
             updated_at TEXT NOT NULL
         )
         """,
+        "ALTER TABLE notification_settings ADD COLUMN IF NOT EXISTS email_enabled INTEGER NOT NULL DEFAULT 1",
         """
         CREATE TABLE IF NOT EXISTS notifications (
             id BIGSERIAL PRIMARY KEY,
@@ -250,6 +253,7 @@ def init_db() -> None:
             user_id INTEGER PRIMARY KEY,
             digest_time TEXT NOT NULL,
             enabled INTEGER NOT NULL DEFAULT 0,
+            email_enabled INTEGER NOT NULL DEFAULT 1,
             last_sent_date TEXT,
             updated_at TEXT NOT NULL,
             FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -285,6 +289,10 @@ def init_db() -> None:
         # Best-effort migration for older databases.
         try:
             conn.execute("ALTER TABLE users ADD COLUMN username TEXT")
+        except sqlite3.OperationalError:
+            pass
+        try:
+            conn.execute("ALTER TABLE notification_settings ADD COLUMN email_enabled INTEGER NOT NULL DEFAULT 1")
         except sqlite3.OperationalError:
             pass
         ensure_preferences_table(conn)
@@ -965,20 +973,23 @@ def get_notification_settings():
     conn = get_db()
     try:
         row = conn.execute(
-            "SELECT digest_time, enabled, last_sent_date, updated_at FROM notification_settings WHERE user_id = ?",
+            "SELECT digest_time, enabled, email_enabled, last_sent_date, updated_at FROM notification_settings WHERE user_id = ?",
             (user_id,),
         ).fetchone()
     finally:
         conn.close()
     tz_name = _get_digest_timezone()
+    email_configured = bool(os.getenv("RESEND_API_KEY"))
     if not row:
-        return jsonify({"settings": None, "timezone": tz_name})
+        return jsonify({"settings": None, "timezone": tz_name, "email_configured": email_configured})
     return jsonify(
         {
             "timezone": tz_name,
+            "email_configured": email_configured,
             "settings": {
                 "digest_time": row["digest_time"],
                 "enabled": bool(row["enabled"]),
+                "email_enabled": bool(row["email_enabled"]),
                 "last_sent_date": row["last_sent_date"],
                 "updated_at": row["updated_at"],
             }
@@ -995,6 +1006,7 @@ def update_notification_settings():
     payload = request.get_json(silent=True) or {}
     digest_time = (payload.get("digest_time") or "").strip()
     enabled = bool(payload.get("enabled"))
+    email_enabled = bool(payload.get("email_enabled", True))
     if not digest_time:
         return jsonify({"error": "digest_time_required"}), 400
 
@@ -1003,15 +1015,16 @@ def update_notification_settings():
     try:
         conn.execute(
             """
-            INSERT INTO notification_settings (user_id, digest_time, enabled, last_sent_date, updated_at)
-            VALUES (?, ?, ?, NULL, ?)
+            INSERT INTO notification_settings (user_id, digest_time, enabled, email_enabled, last_sent_date, updated_at)
+            VALUES (?, ?, ?, ?, NULL, ?)
             ON CONFLICT(user_id) DO UPDATE SET
                 digest_time=excluded.digest_time,
                 enabled=excluded.enabled,
+                email_enabled=excluded.email_enabled,
                 last_sent_date=NULL,
                 updated_at=excluded.updated_at
             """,
-            (user_id, digest_time, int(enabled), updated_at),
+            (user_id, digest_time, int(enabled), int(email_enabled), updated_at),
         )
         conn.commit()
     finally:
@@ -1028,15 +1041,21 @@ def send_notification_now():
         return jsonify({"error": "unauthorized"}), 401
 
     try:
-        created = create_digest_and_notification(user_id)
+        result = create_digest_and_notification(user_id)
     except (UnknownRegionError, UnknownSourceError) as e:
         return jsonify({"error": str(e)}), 400
     except LocationLookupError as e:
         return jsonify({"error": str(e)}), 502
 
-    if not created:
+    if not result:
         return jsonify({"error": "no_news_found"}), 404
-    return jsonify({"status": "ok"})
+    return jsonify(
+        {
+            "status": "ok",
+            "email_sent": bool(result.get("email_sent")),
+            "email_configured": bool(os.getenv("RESEND_API_KEY")),
+        }
+    )
 
 
 @app.get("/api/notifications")
@@ -1650,13 +1669,173 @@ def build_user_digest_payload(user_id: int) -> Optional[Dict]:
 
     news_items = deduplicate_items([serialize_entry(e) for e in entries])[:MAX_NEWS_COUNT]
     takeaway = generate_takeaway(news_items, lang)
-    return {"items": news_items, "takeaway": takeaway, "lang": lang}
+    return {
+        "items": news_items,
+        "takeaway": takeaway,
+        "lang": lang,
+        "topic": topic,
+        "location": location,
+    }
 
 
-def create_digest_and_notification(user_id: int) -> bool:
+def _render_digest_email(
+    topic: str,
+    location: str,
+    digest_date: str,
+    payload: Dict[str, Any],
+) -> Tuple[str, str, str]:
+    """Render (subject, html_body, text_body) for a daily digest email."""
+    app_url = os.getenv("PUBLIC_APP_URL", "https://dailydigest.shenghaupeng.com").rstrip("/")
+    lang = (payload.get("lang") or "en").lower()
+    is_zh = lang.startswith("zh")
+    takeaway_obj = payload.get("takeaway") or {}
+    points = takeaway_obj.get("points") or []
+    takeaway_text = takeaway_obj.get("takeaway") or ""
+
+    edition_label = " · ".join(part for part in [topic, location] if part)
+    subject = (
+        f"Daily Digest — {edition_label} ({digest_date})"
+        if edition_label
+        else f"Daily Digest ({digest_date})"
+    )
+
+    heading_points = "今天需要注意的事情" if is_zh else "Things to Watch Today"
+    heading_takeaway = "重點 Take Away" if is_zh else "Take Away"
+    cta_label = "前往 Daily Digest 閱讀完整頭條 →" if is_zh else "Read full wire on Daily Digest →"
+    manage_label = "管理通知設定" if is_zh else "Manage email settings"
+
+    point_html_blocks: List[str] = []
+    point_text_blocks: List[str] = []
+    for idx, pt in enumerate(points, start=1):
+        pt_text = (pt.get("text") or "").strip() if isinstance(pt, dict) else str(pt).strip()
+        if not pt_text:
+            continue
+        sources = pt.get("sources") or [] if isinstance(pt, dict) else []
+        source_links_html = " ".join(
+            f'<a href="{html.escape(s.get("link", "#"))}" style="display:inline-block;margin:6px 6px 0 0;padding:3px 10px;border:1px solid #d4d4cf;border-radius:999px;color:#555555;font-size:12px;text-decoration:none;">{html.escape(s.get("name", "Source"))} ↗</a>'
+            for s in sources
+            if isinstance(s, dict) and s.get("link")
+        )
+        point_html_blocks.append(
+            f"""
+            <tr>
+              <td style="padding:16px 0;border-bottom:1px solid #ecece8;vertical-align:top;width:44px;font-size:22px;font-weight:400;color:#111111;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+                {idx:02d}
+              </td>
+              <td style="padding:16px 0;border-bottom:1px solid #ecece8;vertical-align:top;font-size:15px;line-height:1.6;color:#111111;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+                <div>{html.escape(pt_text)}</div>
+                {f'<div style="margin-top:6px;">{source_links_html}</div>' if source_links_html else ''}
+              </td>
+            </tr>
+            """
+        )
+        src_text = " | ".join(
+            f'{s.get("name", "Source")} ({s.get("link", "")})'
+            for s in sources
+            if isinstance(s, dict) and s.get("link")
+        )
+        point_text_blocks.append(f"{idx}. {pt_text}" + (f"\n   Sources: {src_text}" if src_text else ""))
+
+    points_table_html = (
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">{"".join(point_html_blocks)}</table>'
+        if point_html_blocks
+        else ""
+    )
+
+    takeaway_html = (
+        f"""
+        <div style="margin-top:22px;padding:18px 20px;background:#f7f7f5;border:1px solid #e6e6e1;border-radius:12px;">
+          <div style="font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#7b7b7b;margin-bottom:6px;">{html.escape(heading_takeaway)}</div>
+          <div style="font-size:17px;font-weight:500;line-height:1.45;color:#111111;">{html.escape(takeaway_text)}</div>
+        </div>
+        """
+        if takeaway_text
+        else ""
+    )
+
+    html_body = f"""<!DOCTYPE html>
+<html>
+  <body style="margin:0;padding:24px 12px;background:#f7f7f5;color:#111111;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6e6e1;border-radius:14px;overflow:hidden;">
+      <tr>
+        <td style="height:4px;background:linear-gradient(90deg,#ffcf5a,#7dffa8,#5ad7ff,#9b7bff,#ff6fd8,#ffb36b);"></td>
+      </tr>
+      <tr>
+        <td style="padding:28px 28px 24px;">
+          <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#7b7b7b;">Daily Digest · {html.escape(digest_date)}</div>
+          <h1 style="margin:8px 0 4px;font-size:24px;font-weight:600;letter-spacing:-0.02em;color:#111111;">{html.escape(heading_points)}</h1>
+          {f'<div style="font-size:13.5px;color:#7b7b7b;margin-bottom:14px;">{html.escape(edition_label)}</div>' if edition_label else ''}
+          {points_table_html}
+          {takeaway_html}
+          <div style="margin-top:24px;">
+            <a href="{html.escape(app_url)}" style="display:inline-block;padding:11px 20px;border-radius:999px;background:#111111;color:#f7f7f5;font-size:13.5px;font-weight:500;text-decoration:none;">{html.escape(cta_label)}</a>
+          </div>
+          <div style="margin-top:24px;padding-top:16px;border-top:1px solid #ecece8;font-size:12px;color:#8d8d8d;">
+            <a href="{html.escape(app_url)}/account.html" style="color:#7b7b7b;text-decoration:underline;">{html.escape(manage_label)}</a>
+          </div>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>"""
+
+    text_lines = [subject, ""]
+    text_lines.extend(point_text_blocks)
+    if takeaway_text:
+        text_lines.extend(["", f"{heading_takeaway}: {takeaway_text}"])
+    text_lines.extend(["", f"{cta_label} {app_url}", f"{manage_label}: {app_url}/account.html"])
+    text_body = "\n".join(text_lines)
+
+    return subject, html_body, text_body
+
+
+def send_digest_email(
+    to_email: str,
+    topic: str,
+    location: str,
+    digest_date: str,
+    payload: Dict[str, Any],
+) -> Tuple[bool, Optional[str]]:
+    """Send a daily digest email via Resend REST API. Returns (sent, error_message)."""
+    api_key = os.getenv("RESEND_API_KEY", "").strip()
+    if not api_key:
+        return False, "resend_not_configured"
+    from_email = os.getenv(
+        "RESEND_FROM_EMAIL",
+        "Daily Digest <digest@dailydigest.shenghaupeng.com>",
+    ).strip()
+    subject, html_body, text_body = _render_digest_email(topic, location, digest_date, payload)
+
+    try:
+        resp = requests.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "from": from_email,
+                "to": [to_email],
+                "subject": subject,
+                "html": html_body,
+                "text": text_body,
+            },
+            timeout=15,
+        )
+        if 200 <= resp.status_code < 300:
+            return True, None
+        error_msg = f"resend_http_{resp.status_code}: {resp.text[:200]}"
+        print("send_digest_email failed:", {"to": to_email, "status": resp.status_code, "body": resp.text[:200]})
+        return False, error_msg
+    except Exception as e:
+        print("send_digest_email exception:", {"to": to_email, "error": str(e)})
+        return False, str(e)
+
+
+def create_digest_and_notification(user_id: int) -> Optional[Dict[str, Any]]:
     payload = build_user_digest_payload(user_id)
     if not payload:
-        return False
+        return None
 
     digest_date = _now_in_digest_timezone().strftime("%Y-%m-%d")
     summary_json = json.dumps(payload)
@@ -1666,6 +1845,11 @@ def create_digest_and_notification(user_id: int) -> bool:
 
     conn = get_db()
     try:
+        user_row = conn.execute("SELECT email FROM users WHERE id = ?", (user_id,)).fetchone()
+        settings_row = conn.execute(
+            "SELECT email_enabled FROM notification_settings WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
         conn.execute(
             """
             INSERT INTO digests (user_id, digest_date, summary_json, created_at)
@@ -1688,7 +1872,20 @@ def create_digest_and_notification(user_id: int) -> bool:
     finally:
         conn.close()
 
-    return True
+    email_enabled = bool(settings_row["email_enabled"]) if settings_row else True
+    to_email = user_row["email"] if user_row else None
+    email_sent = False
+    email_error = None
+    if email_enabled and to_email:
+        email_sent, email_error = send_digest_email(
+            to_email=to_email,
+            topic=payload.get("topic") or "",
+            location=payload.get("location") or "",
+            digest_date=digest_date,
+            payload=payload,
+        )
+
+    return {"created": True, "email_sent": email_sent, "email_error": email_error}
 
 
 def _get_digest_timezone() -> str:
