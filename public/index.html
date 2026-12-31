@@ -1364,6 +1364,7 @@
       };
 
       const TOKEN_KEY = 'dailyDigestToken';
+      const USER_KEY = 'dailyDigestUser';
       const LANG_KEY = 'dailyDigestLang';
       const THEME_KEY = 'dailyDigestTheme';
 
@@ -1635,7 +1636,34 @@
       function setAuthToken(token) {
         try {
           if (token) window.localStorage.setItem(TOKEN_KEY, token);
-          else window.localStorage.removeItem(TOKEN_KEY);
+          else {
+            window.localStorage.removeItem(TOKEN_KEY);
+            window.localStorage.removeItem(USER_KEY);
+          }
+        } catch (e) {}
+      }
+
+      function getCachedUser() {
+        try {
+          const raw = window.localStorage.getItem(USER_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function setCachedUser(user) {
+        try {
+          if (user && (user.email || user.username)) {
+            window.localStorage.setItem(USER_KEY, JSON.stringify({
+              email: user.email || '',
+              username: user.username || ''
+            }));
+          } else {
+            window.localStorage.removeItem(USER_KEY);
+          }
         } catch (e) {}
       }
 
@@ -1775,6 +1803,7 @@
           }
           const data = await resp.json();
           currentUser = data.user || null;
+          setCachedUser(currentUser);
           renderAuthState();
           await loadPreferences();
         } catch (e) {
@@ -1920,6 +1949,7 @@
             }
             setAuthToken(data.token);
             currentUser = data.user || { email };
+            setCachedUser(currentUser);
             if (authPasswordInput) authPasswordInput.value = '';
             renderAuthState();
             await loadPreferences();
@@ -2371,12 +2401,16 @@
         }
       });
 
-      // ---------- Synchronous Init (zero English/light flash) ----------
+      // ---------- Synchronous Init (zero English/light/auth flash) ----------
       let initialLang = 'en';
       try {
         const storedLang = window.localStorage.getItem(LANG_KEY);
         if (storedLang === 'en' || storedLang === 'zh') initialLang = storedLang;
       } catch (e) {}
+      if (getAuthToken()) {
+        const cachedUser = getCachedUser();
+        if (cachedUser) currentUser = cachedUser;
+      }
       initTheme();
       updateLanguage(initialLang);
       document.documentElement.classList.remove('i18n-loading');

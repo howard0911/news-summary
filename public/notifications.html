@@ -170,6 +170,7 @@
         }
       };
       const TOKEN_KEY = 'dailyDigestToken';
+      const USER_KEY = 'dailyDigestUser';
       const THEME_KEY = 'dailyDigestTheme';
       const LANG_KEY = 'dailyDigestLang';
       const accountBtn = document.getElementById('accountBtn');
@@ -207,10 +208,45 @@
             window.localStorage.setItem(TOKEN_KEY, token);
           } else {
             window.localStorage.removeItem(TOKEN_KEY);
+            window.localStorage.removeItem(USER_KEY);
           }
         } catch (e) {
           console.error('auth token storage error', e);
         }
+      }
+
+      function getCachedUser() {
+        try {
+          const raw = window.localStorage.getItem(USER_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function setCachedUser(user) {
+        try {
+          if (user && (user.email || user.username)) {
+            window.localStorage.setItem(USER_KEY, JSON.stringify({
+              email: user.email || '',
+              username: user.username || ''
+            }));
+          } else {
+            window.localStorage.removeItem(USER_KEY);
+          }
+        } catch (e) {}
+      }
+
+      function applyUserHeader(user) {
+        if (!user) return;
+        isAuthenticated = true;
+        const displayName = user.username || getDisplayName(user.email || '');
+        if (accountBtnLabel) accountBtnLabel.textContent = displayName || 'Account';
+        if (accountAvatarBtn) accountAvatarBtn.textContent = displayName[0]?.toUpperCase() || 'U';
+        if (menuUsername) menuUsername.textContent = displayName || 'Guest';
+        if (menuEmail) menuEmail.textContent = user.email || '';
       }
 
       function getDisplayName(email) {
@@ -248,12 +284,8 @@
           }
           const data = await resp.json();
           const user = data.user || {};
-          isAuthenticated = true;
-          const displayName = user.username || getDisplayName(user.email || '');
-          if (accountBtnLabel) accountBtnLabel.textContent = displayName || 'Account';
-          if (accountAvatarBtn) accountAvatarBtn.textContent = displayName[0]?.toUpperCase() || 'U';
-          if (menuUsername) menuUsername.textContent = displayName || 'Guest';
-          if (menuEmail) menuEmail.textContent = user.email || '';
+          setCachedUser(user);
+          applyUserHeader(user);
           loadNotificationBadge();
         } catch (e) {
           console.error('loadCurrentUser error', e);
@@ -546,6 +578,10 @@
       }
 
       initTheme();
+      if (getAuthToken()) {
+        const cachedUser = getCachedUser();
+        if (cachedUser) applyUserHeader(cachedUser);
+      }
       initLanguage();
       document.documentElement.classList.remove('i18n-loading');
       loadCurrentUser();
