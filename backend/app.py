@@ -1678,6 +1678,18 @@ def build_user_digest_payload(user_id: int) -> Optional[Dict]:
     }
 
 
+def _format_email_location(location: str) -> str:
+    """Keep only the city/primary segment with clean capitalization for email headers."""
+    city = (location or "").split(",")[0].strip()
+    if not city:
+        return ""
+    if city.lower() in {"us", "uk", "usa", "uae"}:
+        return city.upper()
+    if city.islower():
+        return city.title()
+    return city
+
+
 def _render_digest_email(
     topic: str,
     location: str,
@@ -1692,7 +1704,8 @@ def _render_digest_email(
     points = takeaway_obj.get("points") or []
     takeaway_text = takeaway_obj.get("takeaway") or ""
 
-    edition_label = " · ".join(part for part in [topic, location] if part)
+    display_location = _format_email_location(location)
+    edition_label = " · ".join(part for part in [(topic or "").strip(), display_location] if part)
     subject = (
         f"Daily Digest — {edition_label} ({digest_date})"
         if edition_label
@@ -1762,8 +1775,17 @@ def _render_digest_email(
       </tr>
       <tr>
         <td style="padding:28px 28px 24px;">
-          <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#7b7b7b;">Daily Digest · {html.escape(digest_date)}</div>
-          <h1 style="margin:8px 0 4px;font-size:24px;font-weight:600;letter-spacing:-0.02em;color:#111111;">{html.escape(heading_points)}</h1>
+          <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <tr>
+              <td style="vertical-align:middle;padding-right:10px;">
+                <img src="{html.escape(app_url)}/logo.png" width="24" height="24" alt="Daily Digest" style="display:block;border:0;outline:none;border-radius:4px;" />
+              </td>
+              <td style="vertical-align:middle;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#7b7b7b;">
+                Daily Digest · {html.escape(digest_date)}
+              </td>
+            </tr>
+          </table>
+          <h1 style="margin:10px 0 4px;font-size:24px;font-weight:600;letter-spacing:-0.02em;color:#111111;">{html.escape(heading_points)}</h1>
           {f'<div style="font-size:13.5px;color:#7b7b7b;margin-bottom:14px;">{html.escape(edition_label)}</div>' if edition_label else ''}
           {points_table_html}
           {takeaway_html}
