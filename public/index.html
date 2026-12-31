@@ -588,6 +588,40 @@
         color: var(--ink);
       }
 
+      .point-body {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .point-sources {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .source-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--rule);
+        background: var(--paper-raised);
+        color: var(--sub);
+        font-size: 12px;
+        font-weight: 500;
+        text-decoration: none;
+        transition: border-color 0.2s, color 0.2s, background-color 0.2s, transform 0.2s var(--ease);
+      }
+
+      .source-pill:hover {
+        border-color: var(--ink);
+        background: var(--ink);
+        color: var(--bg);
+        transform: translateY(-1px);
+      }
+
       .takeaway {
         position: relative;
         margin-top: 28px;
@@ -1985,13 +2019,26 @@
         const chosen = usableTakeaway(takeaways && takeaways[currentLang]) || usableTakeaway(takeaway);
 
         if (chosen) {
-          const pts = splitPoints(chosen.things_to_watch);
-          thingsToWatch.innerHTML = pts.map((pt, i) => `
-            <li class="point rv" style="--i:${i + 1}">
-              <span class="point-num">${String(i + 1).padStart(2, '0')}</span>
-              <p>${escapeHtml(pt)}</p>
-            </li>
-          `).join('');
+          const structuredPoints = Array.isArray(chosen.points) && chosen.points.length
+            ? chosen.points
+            : splitPoints(chosen.things_to_watch).map(text => ({ text, sources: [] }));
+
+          thingsToWatch.innerHTML = structuredPoints.map((pt, i) => {
+            const pills = Array.isArray(pt.sources) && pt.sources.length
+              ? `<div class="point-sources">${pt.sources.map(src =>
+                  `<a class="source-pill" href="${escapeHtml(src.link || '#')}" target="_blank" rel="noopener">${escapeHtml(src.name || 'Source')}<span aria-hidden="true">↗</span></a>`
+                ).join('')}</div>`
+              : '';
+            return `
+              <li class="point rv" style="--i:${i + 1}">
+                <span class="point-num">${String(i + 1).padStart(2, '0')}</span>
+                <div class="point-body">
+                  <p>${escapeHtml(pt.text || '')}</p>
+                  ${pills}
+                </div>
+              </li>
+            `;
+          }).join('');
           takeawayBox.innerHTML = `
             <div class="kicker">${escapeHtml(dict['takeaway'])}</div>
             <blockquote>${escapeHtml(chosen.takeaway)}</blockquote>

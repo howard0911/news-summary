@@ -6,12 +6,11 @@ import threading
 import time
 import secrets
 import requests
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from functools import lru_cache
-from typing import Any, Dict, List, NamedTuple, Optional, Tuple
-from urllib.parse import quote_plus
+from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
+from urllib.parse import quote_plus, urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import feedparser
@@ -1323,6 +1322,7 @@ def get_news():
     source_id = request.args.get("presetId", "").strip()
     custom_url = request.args.get("customUrl", "").strip()
     lang = request.args.get("lang", "en").lower()
+    lang_key = "zh" if lang.startswith("zh") else "en"
 
     try:
         resolved = resolve_location(location)
@@ -1340,26 +1340,19 @@ def get_news():
     if not entries:
         return jsonify({"items": [], "takeaway": None, "source": feed_url})
 
-    news_items = [serialize_entry(e) for e in entries[:MAX_NEWS_COUNT]]
+    serialized = [serialize_entry(e) for e in entries]
+    news_items = deduplicate_items(serialized)[:MAX_NEWS_COUNT]
 
-    takeaways = generate_bilingual_takeaways(news_items)
-    takeaway = takeaways["zh"] if lang.startswith("zh") else takeaways["en"]
+    takeaway = generate_takeaway(news_items, lang_key)
 
-    return jsonify({"items": news_items, "source": feed_url, "takeaway": takeaway, "takeaways": takeaways})
-
-
-def generate_bilingual_takeaways(news_items: List[Dict]) -> Dict[str, Optional[Dict[str, str]]]:
-    """Generate the English and Traditional Chinese takeaways in parallel for the side-by-side digest."""
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = {lang: pool.submit(generate_takeaway, news_items, lang) for lang in ("en", "zh")}
-    results: Dict[str, Optional[Dict[str, str]]] = {}
-    for lang, future in futures.items():
-        try:
-            results[lang] = future.result()
-        except Exception as e:
-            print("LLM generate_takeaway error:", lang, e)
-            results[lang] = None
-    return results
+    return jsonify(
+        {
+            "items": news_items,
+            "source": feed_url,
+            "takeaway": takeaway,
+            "takeaways": {lang_key: takeaway},
+        }
+    )
 
 
 def build_google_news_feed(topic: str, place: str, region: Dict[str, str], site: Optional[str]) -> str:
@@ -1380,9 +1373,112 @@ def fetch_feed_entries(feed_url: str) -> List[feedparser.FeedParserDict]:
     return entries
 
 
+def _extract_outlet(entry: feedparser.FeedParserDict, title: str, link: Optional[str]) -> str:
+    source_obj = entry.get("source")
+    if isinstance(source_obj, dict) and source_obj.get("title"):
+        return str(source_obj["title"]).strip()
+    if " - " in title:
+        candidate = title.rsplit(" - ", 1)[1].strip()
+        if candidate and len(candidate) <= 50:
+            return candidate
+    if link:
+        host = urlparse(link).netloc.lower()
+        if host.startswith("www."):
+            host = host[4:]
+        if host and host != "news.google.com":
+            return host
+    return "Source"
+
+
+def _strip_outlet_suffix(title: str) -> str:
+    idx = title.rfind(" - ")
+    return title[:idx].strip() if idx > 0 else title.strip()
+
+
+def _extract_snippet(entry: feedparser.FeedParserDict, title: str, outlet: str) -> Optional[str]:
+    raw = entry.get("summary") or entry.get("description") or ""
+    if not raw:
+        return None
+    cleaned = sanitize_html(raw)
+    if not cleaned:
+        return None
+    base_title = _strip_outlet_suffix(title)
+    norm_cleaned = re.sub(r"\s+", " ", cleaned).strip().lower()
+    norm_title = re.sub(r"\s+", " ", base_title).strip().lower()
+    norm_outlet = outlet.strip().lower()
+    # Google News RSS summary only repeats the title and outlet name
+    remainder = norm_cleaned.replace(norm_title, "").replace(norm_outlet, "").strip(" -–—·|:.,")
+    if len(remainder) < 25:
+        return None
+    if len(cleaned) > 220:
+        return cleaned[:217].rstrip() + "..."
+    return cleaned
+
+
+_EN_STOPWORDS: Set[str] = {
+    "the", "and", "for", "with", "that", "from", "this", "are", "was", "were",
+    "has", "have", "had", "will", "not", "but", "into", "over", "after", "about",
+    "new", "says", "said", "amid", "more", "than", "its", "their", "his", "her",
+    "out", "how", "why", "what", "who", "when", "where", "can", "may", "could",
+}
+
+
+def _headline_tokens(title: str) -> Set[str]:
+    core = _strip_outlet_suffix(title).lower()
+    tokens: Set[str] = set()
+    for word in re.findall(r"[a-z0-9]{2,}", core):
+        if word not in _EN_STOPWORDS:
+            tokens.add(word)
+    for cjk_run in re.findall(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+", core):
+        if len(cjk_run) == 1:
+            tokens.add(cjk_run)
+        else:
+            for i in range(len(cjk_run) - 1):
+                tokens.add(cjk_run[i : i + 2])
+    return tokens
+
+
+def deduplicate_items(items: List[Dict[str, Any]], jaccard_threshold: float = 0.55) -> List[Dict[str, Any]]:
+    """Keep the newest item for each distinct news story based on normalized headline token overlap."""
+    kept: List[Dict[str, Any]] = []
+    kept_tokens: List[Set[str]] = []
+    for item in items:
+        toks = _headline_tokens(item.get("title") or "")
+        if not toks:
+            kept.append(item)
+            kept_tokens.append(toks)
+            continue
+        is_dup = False
+        for existing in kept_tokens:
+            if not existing:
+                continue
+            inter = len(toks & existing)
+            if inter == 0:
+                continue
+            union = len(toks | existing)
+            min_len = min(len(toks), len(existing))
+            if (inter / union) >= jaccard_threshold or (min_len >= 4 and (inter / min_len) >= 0.72):
+                is_dup = True
+                break
+        if not is_dup:
+            kept.append(item)
+            kept_tokens.append(toks)
+    return kept
+
+
 def serialize_entry(entry: feedparser.FeedParserDict) -> Dict[str, Optional[str]]:
+    title = entry.get("title", "(無標題)")
+    link = entry.get("link")
     published = normalize_published(entry)
-    return {"title": entry.get("title", "(無標題)"), "link": entry.get("link"), "published": published}
+    outlet = _extract_outlet(entry, title, link)
+    snippet = _extract_snippet(entry, title, outlet)
+    return {
+        "title": title,
+        "link": link,
+        "published": published,
+        "outlet": outlet,
+        "snippet": snippet,
+    }
 
 
 def sanitize_html(raw_html: str) -> str:
@@ -1399,64 +1495,124 @@ def normalize_published(entry: feedparser.FeedParserDict) -> Optional[str]:
     return entry.get("published")
 
 
-def generate_takeaway(news_items: List[Dict], lang: str = "zh") -> Optional[Dict[str, str]]:
-    """Generate a short summary/takeaway using the configured LLM provider."""
-    titles = [item["title"] for item in news_items[:10]]
-    news_text = "\n".join([f"{i+1}. {t}" for i, t in enumerate(titles)])
+def _resolve_point_sources(raw_sources: Any, news_items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    if not isinstance(raw_sources, list):
+        return []
+    resolved: List[Dict[str, Any]] = []
+    seen_links: Set[str] = set()
+    for raw_idx in raw_sources:
+        try:
+            idx = int(raw_idx)
+        except (TypeError, ValueError):
+            continue
+        if idx < 1 or idx > len(news_items):
+            continue
+        item = news_items[idx - 1]
+        link = item.get("link") or ""
+        if not link or link in seen_links:
+            continue
+        seen_links.add(link)
+        name = item.get("outlet") or f"Source {idx}"
+        resolved.append({"index": idx, "name": name, "link": link})
+        if len(resolved) >= 3:
+            break
+    return resolved
+
+
+def _parse_structured_takeaway(out: str, news_items: List[Dict[str, Any]], lang: str) -> Dict[str, Any]:
+    """Parse JSON summary with source citations, falling back safely to plain-text section parsing."""
+    cleaned = out.replace("**", "").strip()
+    match = re.search(r"\{.*\}", cleaned, re.DOTALL)
+    if match:
+        try:
+            data = json.loads(match.group(0))
+            raw_points = data.get("points")
+            raw_takeaway = str(data.get("takeaway") or "").strip()
+            if isinstance(raw_points, list) and raw_points and raw_takeaway:
+                points: List[Dict[str, Any]] = []
+                for entry in raw_points[:4]:
+                    if isinstance(entry, dict):
+                        text = str(entry.get("text") or "").strip()
+                        sources = _resolve_point_sources(entry.get("sources"), news_items)
+                    else:
+                        text = str(entry).strip()
+                        sources = []
+                    if text:
+                        points.append({"text": text, "sources": sources})
+                if points:
+                    things_to_watch = "\n".join(f"{i + 1}. {p['text']}" for i, p in enumerate(points))
+                    return {
+                        "points": points,
+                        "things_to_watch": things_to_watch,
+                        "takeaway": raw_takeaway,
+                    }
+        except (json.JSONDecodeError, TypeError, ValueError):
+            pass
+
+    # Fallback: legacy plain-text section extraction
+    if lang.startswith("zh"):
+        things_to_watch = extract_section(cleaned, "今天需要注意的事情") or cleaned
+    else:
+        things_to_watch = extract_section(cleaned, "Things to Watch Today") or cleaned
+    takeaway = extract_section(cleaned, "Take Away") or cleaned
+    fallback_points = [
+        {"text": re.sub(r"^\s*\d+[.、)]\s*", "", line).strip(), "sources": []}
+        for line in things_to_watch.splitlines()
+        if line.strip()
+    ]
+    return {
+        "points": fallback_points,
+        "things_to_watch": things_to_watch,
+        "takeaway": takeaway,
+    }
+
+
+def generate_takeaway(news_items: List[Dict[str, Any]], lang: str = "en") -> Dict[str, Any]:
+    """Generate a structured summary with source citations using the configured LLM provider."""
+    lines: List[str] = []
+    for i, item in enumerate(news_items[:MAX_NEWS_COUNT], start=1):
+        outlet = item.get("outlet") or "News"
+        pub = item.get("published") or ""
+        meta = f"{outlet} | {pub}" if pub else outlet
+        core_title = _strip_outlet_suffix(item.get("title") or "")
+        line = f"{i}. [{meta}] {core_title}"
+        if item.get("snippet"):
+            line += f"\n   Snippet: {item['snippet']}"
+        lines.append(line)
+    news_text = "\n".join(lines)
 
     if lang.startswith("zh"):
-        system_prompt = "你是一位專業的新聞分析師，擅長從多則新聞中提取關鍵洞察。"
-        user_prompt = f"""以下是今天最新的新聞標題：
+        system_prompt = "你是一位專業的新聞分析師，擅長從多則新聞中去重並提煉不重複的關鍵洞察，且嚴格只輸出合法 JSON。"
+        user_prompt = f"""以下是今天去重後的最新新聞（編號 1 到 {len(lines)}）：
 
 {news_text}
 
-請根據這些新聞標題，為我總結：
-1. 今天需要注意的事情（2-3個重點，每點簡潔明瞭）
-2. 一個關鍵的 take away（一句話總結最重要的洞察）
+請用繁體中文總結：
+1. 2 到 3 個彼此不重複的關鍵重點（每個重點簡潔有力，並標明它所依據的新聞編號陣列 sources，例如 [1, 4]）
+2. 一句話總結最重要的整體洞察（takeaway）
 
-請用繁體中文回答，格式如下：
-【今天需要注意的事情】
-1. ...
-2. ...
-3. ...
-
-【Take Away】
-..."""
+只回覆合法 JSON，不要加任何其他文字或 Markdown 標記：
+{{"points": [{{"text": "...", "sources": [1, 3]}}, {{"text": "...", "sources": [2]}}], "takeaway": "..."}}"""
     else:
-        system_prompt = "You are a professional news analyst skilled at extracting key insights from multiple news articles."
-        user_prompt = f"""Here are today's latest news headlines:
+        system_prompt = "You are a sharp news analyst skilled at synthesizing distinct key insights with accurate source citations. Reply with valid JSON only."
+        user_prompt = f"""Here are today's deduplicated news items (numbered 1 to {len(lines)}):
 
 {news_text}
 
-Please summarize based on these headlines:
-1. Things to watch today (2-3 key points, concise and clear)
-2. A key takeaway (one sentence summarizing the most important insight)
+Summarize in English:
+1. 2 to 3 distinct, non-overlapping key points to watch today, each citing the 1-based article numbers it draws from in "sources" (e.g. [1, 4])
+2. One concise overarching takeaway sentence ("takeaway")
 
-Please respond in English in the following format:
-【Things to Watch Today】
-1. ...
-2. ...
-3. ...
-
-【Take Away】
-..."""
+Reply with valid JSON only, no markdown fences or extra text:
+{{"points": [{{"text": "...", "sources": [1, 3]}}, {{"text": "...", "sources": [2]}}], "takeaway": "..."}}"""
 
     messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
 
-    # Budget covers the reasoning tokens of models like gpt-oss on top of the ~300-token answer
-    out = ask_llm(messages, max_tokens=2000, temperature=0.7)
+    # Budget covers reasoning tokens on top of the structured JSON answer
+    out = ask_llm(messages, max_tokens=2000, temperature=0.5)
     if not _is_llm_error(out):
-        # The UI renders plain text, so drop Markdown bold markers the model sometimes adds
-        out = out.replace("**", "")
-        # Try to parse sections
-        if lang.startswith("zh"):
-            things_to_watch = extract_section(out, "今天需要注意的事情")
-            takeaway = extract_section(out, "Take Away")
-        else:
-            things_to_watch = extract_section(out, "Things to Watch Today")
-            takeaway = extract_section(out, "Take Away")
-        return {"things_to_watch": things_to_watch or out, "takeaway": takeaway or out}
-    return {"things_to_watch": out, "takeaway": out}
+        return _parse_structured_takeaway(out, news_items, lang)
+    return {"points": [], "things_to_watch": out, "takeaway": out}
 
 
 def build_user_digest_payload(user_id: int) -> Optional[Dict]:
@@ -1492,7 +1648,7 @@ def build_user_digest_payload(user_id: int) -> Optional[Dict]:
     if not entries:
         return None
 
-    news_items = [serialize_entry(e) for e in entries[:MAX_NEWS_COUNT]]
+    news_items = deduplicate_items([serialize_entry(e) for e in entries])[:MAX_NEWS_COUNT]
     takeaway = generate_takeaway(news_items, lang)
     return {"items": news_items, "takeaway": takeaway, "lang": lang}
 
